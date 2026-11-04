@@ -1,0 +1,129 @@
+{
+  "project_name": "Eagle Eye Mining Projects",
+  "identity_and_theme": {
+    "brand_identity": "Independent South African digital mining news publication & CMS Editorial Desk",
+    "theme_mode": "Hybrid Editorial Dark/Light Dual Balance (Deep Graphite #121417 & Earthy Charcoal #1A1D20 for headers/hero/investigations, Warm Off-White #F9F8F5 & Alabaster #F4F2EC for comfortable reading surfaces)",
+    "logo_url": "https://customer-assets-v7afamib.emergentagent.net/job_591ca682-72f2-4c81-ab49-abbebac80442/artifacts/d96c94a6e427e444_WhatsApp%20Image%202026-10-27%20at%2004.21.23.jpeg",
+    "logo_description": "Crossed pickaxe and shovel in graphite/silver metal with golden-yellow accents and central eagle eye inside gold ring with compass points"
+  },
+  "typography": {
+    "heading_font": "Cormorant Garamond, Merriweather, serif",
+    "subheading_display_font": "Outfit, General Sans, sans-serif",
+    "body_font": "Plus Jakarta Sans, Inter, sans-serif",
+    "mono_font": "JetBrains Mono, IBM Plex Mono, monospace",
+    "font_scale": {
+      "hero_h1": "text-4xl sm:text-5xl lg:text-6xl font-serif font-bold tracking-tight leading-none",
+      "section_h2": "text-2xl sm:text-3xl lg:text-4xl font-serif font-bold tracking-tight",
+      "card_h3": "text-lg sm:text-xl font-sans font-semibold leading-snug",
+      "meta_overline": "text-xs font-mono uppercase tracking-[0.2em] text-amber-500 font-medium",
+      "body_reading": "text-base sm:text-lg leading-relaxed text-slate-800 dark:text-slate-200 font-normal"
+    }
+  },
+  "colors": {
+    "primary_brand": "#F2B705",
+    "primary_dark_amber": "#D99B00",
+    "charcoal_main": "#121417",
+    "graphite_surface": "#1C2026",
+    "slate_border": "#2E3440",
+    "metallic_silver": "#94A3B8",
+    "metallic_steel": "#64748B",
+    "reading_bg_light": "#F9F8F5",
+    "reading_card_light": "#FFFFFF",
+    "earth_clay": "#C05621",
+    "earth_moss": "#2F855A",
+    "hazard_red": "#E53E3E",
+    "hazard_amber": "#DD6B20",
+    "policy_blue": "#2B6CB0",
+    "financial_teal": "#2C7A7B"
+  },
+  "per_category_treatments": {
+    "news": {
+      "title": "News / Fast Feed",
+      "badge_color": "bg-amber-500 text-black",
+      "style": "Fast ticker vibe, pulse red live indicator, high-density timeline cards, instant update stream"
+    },
+    "mines": {
+      "title": "Mines & Operations",
+      "badge_color": "bg-zinc-800 text-amber-400 border border-zinc-700",
+      "style": "Industrial photography, dark metallic graphite backgrounds, equipment specs, heavy geo tags"
+    },
+    "communities": {
+      "title": "Communities & People",
+      "badge_color": "bg-orange-800 text-orange-100",
+      "style": "Warm earthy terracotta accents (#C05621), human-centered large photo grids, quote callouts"
+    },
+    "illegal-mining": {
+      "title": "Illegal Mining & Zama Zamas",
+      "badge_color": "bg-red-950 text-red-400 border border-red-800",
+      "style": "Stark noir high-contrast documentary styling, hazard stripes subtle pattern, bold investigative badges"
+    },
+    "mineworkers": {
+      "title": "Mineworkers & Labour",
+      "badge_color": "bg-amber-900 text-amber-200",
+      "style": "Labour & safety union aesthetics, helmet/shaft metallic accents, worker story spotlights"
+    },
+    "government": {
+      "title": "Government & Regulation",
+      "badge_color": "bg-slate-800 text-blue-300 border border-slate-700",
+      "style": "Structured parliamentary document grid, policy breakdown tables, official gazette stamp styling"
+    },
+    "investigations": {
+      "title": "Investigations",
+      "badge_color": "bg-yellow-500 text-slate-950 font-bold",
+      "style": "Dramatic large reports, long-form editorial dark backdrop (#0F1115), document gallery popups"
+    },
+    "business": {
+      "title": "Business & Markets",
+      "badge_color": "bg-emerald-950 text-emerald-300 border border-emerald-800",
+      "style": "Clean financial market ticker, commodity prices (Gold, Platinum, Coal), stock index chips"
+    },
+    "environment": {
+      "title": "Environment & ESG",
+      "badge_color": "bg-emerald-900 text-emerald-100",
+      "style": "Earthy forest green & sage accents, water/land rehab indicators, ESG metric scorecards"
+    },
+    "opinion": {
+      "title": "Opinion & Analysis",
+      "badge_color": "bg-stone-800 text-stone-200 font-serif italic",
+      "style": "Editorial serif, large author avatar cards, two-column magazine style layout, Pull-quotes"
+    }
+  },
+  "key_components": {
+    "logo_header": "Sticky nav with solid/glass backdrop (backdrop-blur-md bg-slate-950/90 border-b border-zinc-800), prominent Eagle Eye logo image, top search button, route tabs, CTA for Newsletter",
+    "hero_section": "Asymmetric bento grid with 1 Lead Major Headline (overlay with subtle gold accent), 3 secondary breaking stories, live ticker tape at top",
+    "article_reader": "Headline, subtitle, author card with photo & bio, publication date, category pill, estimated read time, rich text content with pull-quotes, related articles, share bar, prev/next navigation",
+    "search_and_filters": "Instant suggestion dropdown, multi-filter row (category selector, author select, year/date picker, sort order), empty state illustration",
+    "editorial_desk_cms": {
+      "route": "/desk",
+      "panels": [
+        "Login with mock credentials & session persist",
+        "Dashboard with publication metrics (views, published, draft, queued sync)",
+        "TipTap / Rich Text Editor with live markdown/HTML controls",
+        "COMMIT & PUBLISH Git-inspired workflow modal with step progress feedback (Validation -> Pre-build -> DB Commit -> Push Live)",
+        "Content Manager (All, Published, Drafts, Scheduled, Recycle Bin)",
+        "Media Library with upload drag-and-drop & asset selector",
+        "Offline Status Indicator & Sync Queue simulation"
+      ]
+    }
+  },
+  "image_urls": {
+    "logo": "https://customer-assets-v7afamib.emergentagent.net/job_591ca682-72f2-4c81-ab49-abbebac80442/artifacts/d96c94a6e427e444_WhatsApp%20Image%202026-10-27%20at%2004.21.23.jpeg",
+    "founders": {
+      "lucky_mhlongo": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
+      "nonhlanhla_mhlongo": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=400&q=80"
+    },
+    "sample_articles": [
+      "https://images.unsplash.com/photo-1578328819058-b69f3a3b0f6b?auto=format&fit=crop&w=1200&q=80",
+      "https://images.unsplash.com/photo-1618042164219-62c820f10723?auto=format&fit=crop&w=1200&q=80",
+      "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1200&q=80",
+      "https://images.unsplash.com/photo-1526304640581-d334cdbbf45e?auto=format&fit=crop&w=1200&q=80"
+    ]
+  },
+  "UNIVERSAL GUIDELINES FOR MAIN AGENT": [
+    "Ensure every interactive element has a clear data-testid attribute in kebab-case format (e.g. data-testid='nav-search-button', data-testid='cms-commit-publish-btn').",
+    "Never leave headers transparent on scroll; use backdrop-blur with semi-opaque charcoal or alabaster background.",
+    "Ensure logo is strictly loaded from the given customer-assets URL without color tint distortions.",
+    "For CMS /desk, implement the git-inspired COMMIT & PUBLISH workflow modal with simulated multi-step loader (Validating content -> Staging changes -> Generating static bundle -> Pushing to Edge).",
+    "Make category pages visibly distinct using the per_category_treatments specified in this file."
+  ]
+}
