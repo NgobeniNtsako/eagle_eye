@@ -28,7 +28,7 @@ export async function pushArticle(a, action) {
 export async function syncAll() {
   const res = { ok: 0, failed: 0, offline: false };
   for (const a of loadAll() ? Object.values(loadAll()).filter((x) => x.pending) : []) {
-    try { await pushArticle(a, a.pending); removeLocal(a.client_id); res.ok++; }
+    try { await pushArticle(a, a.pending).then((saved) => window.dispatchEvent(new CustomEvent("ee-synced", { detail: { client_id: a.client_id, article: saved } }))); removeLocal(a.client_id); res.ok++; }
     catch (e) {
       if (isNetworkError(e)) { res.offline = true; break; }
       saveLocal({ ...a, sync_error: e?.response?.data?.detail || "Sync failed" }); res.failed++;

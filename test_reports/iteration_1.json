@@ -1,0 +1,51 @@
+{
+  "summary": "First full E2E pass of Eagle Eye Mining Projects (public site + Editorial Desk CMS). Backend: 21/21 pytest tests pass (public feeds, search filters/sort/pagination/suggest, newsletter idempotency, auth 401s, wrong-password, 5-fail lockout -> 429, forgot-password generic success, R2 media upload/stream/415, publish validation, idempotent upsert via client_id, unpublish/republish/archive/recycle/restore/purge with public 404 + search removal, scheduled hidden, media 409 when in use, stats/export, HTML sanitising). Frontend: homepage (all 13 sections + ticker), all 10 category pages, article page (all elements), search (suggestions, year 2023 -> Zama zamas, category/sort/clear/pagination/empty state), newsletter success, desk login/wrong pw/forgot, dashboard, TipTap editor (H2/bold/italic/list/quote/link/YouTube), featured image upload to R2 via picker, save draft, commit validation + COMMIT & PUBLISH success + View live, article shows on home/category/search, articles tabs/counts/search/all actions incl. purge confirm, media library upload/search/filter/copy/delete + 409 in-use, offline banner/local save/queued commit/auto-sync publishes exactly once, scheduled publish via UI (public 404), settings change password (reverted) + backup download, mobile 390px (no horizontal overflow, mobile nav). Everything core works; only minor bugs found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/search", "issue": "Multi-word queries use MongoDB $text OR semantics: 'illegal mining' returns all 30 articles (every story contains 'mining'), sorted newest so the actually relevant illegal-mining stories are buried. Consider phrase search (wrap q in quotes) or AND-ing terms, or default sort=relevance when q is present."},
+      {"endpoint": "POST /api/auth/change-password, /api/auth/reset-password", "issue": "Existing JWTs stay valid after password change/reset (token_version checked in current_user but never incremented). Verified: the pre-change token successfully called change-password again. Increment token_version and include 'tv' in create_token."},
+      {"endpoint": "backend/.env FRONTEND_URL", "issue": "FRONTEND_URL=https://7e6aded3-...preview.emergentagent.com differs from the real public URL (eagle-eye-mining--2kr80lrn...). Password-reset links and sitemap.xml URLs point to the wrong host."},
+      {"endpoint": "sanitize_html (upsert)", "issue": "Regex sanitiser is bypassable: '<img/onerror=...>' (no whitespace before on*), unclosed '<script src=...>', <object>/<embed>, and any iframe whose attributes merely contain 'youtube.com' (e.g. src='https://evil.tld/youtube.com'). Owner-only input so low risk; consider bleach/nh3 allowlist."},
+      {"endpoint": "POST /api/auth/reset-password", "issue": "Successful reset does not clear login_attempts lockout for the user."},
+      {"endpoint": "Admin articles status", "issue": "Scheduled articles keep status 'scheduled' after their publish time passes (publicly visible, counted in 'published' view, but row badge still says scheduled)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "SearchPage suggestions", "issue": "Suggestion dropdown re-opens and overlays the results after pressing Search/Enter: the debounced /search/suggest call (220ms) resolves after submit() and calls setShowSug(true). Fix: clearTimeout(timer.current) in submit() and ignore late responses.", "selector": "[data-testid='search-suggestions']", "priority": "MEDIUM"},
+      {"component": "Editor after background sync", "issue": "When an offline-queued article auto-syncs on reconnect, the open editor is not refreshed: status badge still 'draft', save-state 'Unsaved changes', URL remains the client_id (server already published it). No duplicate is created, but state is misleading.", "selector": "[data-testid='editor-status']", "priority": "LOW"},
+      {"component": "CommitDialog success (scheduled)", "issue": "For scheduled publishes the success copy still says 'It now appears in <category>, the latest feed, search and the archive' which is untrue until the scheduled date.", "selector": "[data-testid='commit-success']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Search filters / Editor publication date", "issues": ["Uses native browser date/datetime-local pickers instead of shadcn Calendar/Popover (inconsistent with the design system)."]},
+      {"screen": "Homepage hero / News category", "issues": ["Lead story image is a snowy alpine mountain, not South African mining (low relevance for 'Mpumalanga coal mines')."]},
+      {"screen": "Media library", "issues": ["'Usage' shows only total storage; per-file article usage (which articles use the file) is not shown before attempting delete."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_eagle_eye_api.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Fix search suggestions dropdown re-opening after submit (clear debounce timer in submit / guard late response)",
+    "Improve multi-word search relevance (phrase/AND semantics or default to relevance sort when q present)",
+    "Invalidate existing JWTs on password change/reset (increment token_version, embed tv in token)",
+    "Set backend FRONTEND_URL to the actual public URL so reset links/sitemap are correct",
+    "Refresh editor state after background syncAll (or navigate to server id) and fix scheduled success copy",
+    "Optional: replace regex HTML sanitizer with an allowlist library; use shadcn date pickers"
+  ],
+  "critical_code_review_comments": [
+    "server.py is 745 lines - split into routers (auth, public, admin_articles, media) per >700 line guideline",
+    "Auth uses Bearer token in localStorage, not httpOnly cookies; CORS is '*' with allow_credentials=False (consistent for Bearer, but deviates from playbook cookie recommendation)",
+    "Lockout key is ip:email; login IP rate-limit is in-memory per process (resets on restart, not shared across workers)",
+    "admin_list 'limit' lacks ge=1 validation; /api/home makes 12 sequential queries (could use asyncio.gather)",
+    "seed(): creates owner only if missing and never overwrites existing password hash (correct). bcrypt hash verified to start with $2b$"
+  ],
+  "updated_files": ["/app/backend/tests/test_eagle_eye_api.py"],
+  "success_rate": {"backend": "100% (21/21)", "frontend": "~95% (all flows pass; 3 minor UI bugs)"},
+  "test_credentials": "Owner ntsakongobeni399@gmail.com / EagleEye@2026 (password changed during test and reverted; login verified afterwards)",
+  "seed_data_creation": "All TEST_ articles and media created were purged (verified 0 remaining in all views/recycle bin, 0 media). Two newsletter subscribers test_<random>@example.com remain (no admin delete endpoint for subscribers; not removed by prefix per rules).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: REACT_APP_BACKEND_URL=<url> pytest /app/backend/tests/test_eagle_eye_api.py. Lockout test uses a random non-existent TEST email so owner is never locked. Login is IP rate-limited at 10/min - space out logins. Offline flow uses context.set_offline; DeskLayout auto-syncs on reconnect. Media 409 check: featured_image == media.url.",
+  "rca of the issue": "Search dropdown: SearchPage.onType schedules setTimeout(220ms) that calls setShowSug(true) on resolve; submit() sets showSug=false but does not cancel the pending timer/request, so it reopens. Search relevance: build_search_filter uses {$text:{$search:q}} which ORs terms."
+}

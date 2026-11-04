@@ -53,6 +53,17 @@ export default function Editor() {
       .catch((e) => { if (e?.response?.status === 404 || isNetworkError(e)) setA(blank(key)); else toast.error(errMsg(e)); });
   }, [key, nav]);
 
+  useEffect(() => {
+    const onSynced = (e) => {
+      if (!a || e.detail.client_id !== a.client_id) return;
+      const s = e.detail.article;
+      setA((prev) => ({ ...prev, ...s, content_html: prev.content_html, pending: undefined })); setDirty(false);
+      if (key !== s.id) nav(`/desk/editor/${s.id}`, { replace: true });
+    };
+    window.addEventListener("ee-synced", onSynced);
+    return () => window.removeEventListener("ee-synced", onSynced);
+  }, [a, key, nav]);
+
   const set = (patch) => {
     setA((prev) => {
       const next = { ...prev, ...patch, pending: prev.pending === "publish" ? "publish" : "draft" };

@@ -26,6 +26,7 @@ export default function SearchPage() {
   const [res, setRes] = useState(null);
   const [meta, setMeta] = useState({ years: [], authors: [] });
   const timer = useRef();
+  const skipSug = useRef(false);
   useSeo({ title: p.q ? `Search: ${p.q}` : "Search the archive", description: "Search every story ever published by Eagle Eye Mining Projects." });
 
   useEffect(() => {
@@ -35,11 +36,11 @@ export default function SearchPage() {
   }, [params.toString()]);
 
   const onType = (v) => {
-    setQ(v); clearTimeout(timer.current);
-    timer.current = setTimeout(() => api.get("/search/suggest", { params: { q: v } }).then((r) => { setSugs(r.data); setShowSug(true); }).catch(() => {}), 220);
+    setQ(v); clearTimeout(timer.current); skipSug.current = false;
+    timer.current = setTimeout(() => api.get("/search/suggest", { params: { q: v } }).then((r) => { if (skipSug.current) return; setSugs(r.data); setShowSug(true); }).catch(() => {}), 220);
   };
   const update = (k, v) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); if (k !== "page") n.delete("page"); setParams(n); };
-  const submit = (e) => { e.preventDefault(); setShowSug(false); update("q", q.trim()); };
+  const submit = (e) => { e.preventDefault(); clearTimeout(timer.current); skipSug.current = true; setShowSug(false); update("q", q.trim()); };
   const clear = () => { setQ(""); setParams(new URLSearchParams()); };
   const page = Number(p.page || 1);
 

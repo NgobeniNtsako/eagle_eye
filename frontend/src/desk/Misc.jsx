@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { Download, KeyRound } from "lucide-react";
 import { BACKEND, errMsg } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
-import { deskApi } from "./deskApi";
+import { deskApi, TOKEN_KEY } from "./deskApi";
 import { PageHead } from "./Dashboard";
 
 const download = (name, content, type) => {
@@ -31,7 +31,7 @@ export function Settings() {
   const [busy, setBusy] = useState(false);
   const change = async (e) => {
     e.preventDefault(); setBusy(true);
-    try { await deskApi.post("/auth/change-password", f); toast.success("Password changed"); setF({ current_password: "", new_password: "" }); }
+    try { const r = await deskApi.post("/auth/change-password", f); if (r.data.token) localStorage.setItem(TOKEN_KEY, r.data.token); toast.success("Password changed. Other sessions have been signed out."); setF({ current_password: "", new_password: "" }); }
     catch (ex) { toast.error(errMsg(ex)); } finally { setBusy(false); }
   };
   const backup = async () => {

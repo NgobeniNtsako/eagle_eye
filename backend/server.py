@@ -23,6 +23,7 @@ from typing import Optional, List
 import bcrypt
 import boto3
 import jwt
+import nh3
 from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, UploadFile, File, Query, Response
 from fastapi.responses import StreamingResponse
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -114,8 +115,8 @@ def verify_password(p: str, h: str) -> bool:
     return bcrypt.checkpw(p.encode(), h.encode())
 
 
-def create_token(user_id: str, email: str) -> str:
-    payload = {"sub": user_id, "email": email, "type": "access", "exp": datetime.now(timezone.utc) + timedelta(hours=12)}
+def create_token(user_id: str, email: str, tv: int = 0) -> str:
+    payload = {"sub": user_id, "email": email, "type": "access", "tv": tv, "exp": datetime.now(timezone.utc) + timedelta(hours=12)}
     return jwt.encode(payload, JWT_SECRET, algorithm="HS256")
 
 
@@ -130,7 +131,7 @@ async def current_user(request: Request) -> dict:
     except jwt.InvalidTokenError:
         raise HTTPException(401, "Invalid token")
     user = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "password_hash": 0})
-    if not user or user.get("token_version", 0) != payload.get("tv", user.get("token_version", 0)):
+    if not user or user.get("token_version", 0) != payload.get("tv", 0):
         raise HTTPException(401, "User not found")
     return user
 
@@ -167,8 +168,8 @@ def send_mail_sync(to: str, subject: str, html_body: str, text_body: str):
         s.send_message(msg)
 
 
-async def send_reset_email(email: str, token: str):
-    link = f"{FRONTEND_URL}/desk/reset?token={token}"
+async def send_reset_email(email: str, token: str, base: str):
+    link = f"{base}/desk/reset?token={token}"
     html_body = (
         '<table width="100%" style="font-family:Arial,sans-serif;background:#F9F8F5;padding:24px"><tr><td>'
         '<h2 style="color:#121417">Eagle Eye Editorial Desk</h2>'
@@ -201,7 +202,7 @@ async def login(body: LoginIn, ip: str = Depends(rate_limit("login", 10, 60))):
         raise HTTPException(401, "Invalid email or password")
     await db.login_attempts.delete_many({"identifier": ident})
     await db.users.update_one({"id": user["id"]}, {"$set": {"last_login": now_iso()}})
-    return {"token": create_token(user["id"], email), "user": {"id": user["id"], "email": email, "name": user["name"], "role": user["role"]}}
+    return {"token": create_token(user["id"], email, user.get("token_version", 0)), "user": {"id": user["id"], "email": email, "name": user["name"], "role": user["role"]}}
 
 
 @api.get("/auth/me")
@@ -214,8 +215,16 @@ async def logout(user=Depends(current_user)):
     return {"ok": True}
 
 
+def public_base(request: Request) -> str:
+    origin = request.headers.get("origin", "")
+    if origin.startswith("https://"):
+        return origin.rstrip("/")
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+    return f"https://{host}" if host and not host.startswith(("localhost", "127.", "0.0.0.0")) else FRONTEND_URL
+
+
 @api.post("/auth/forgot-password")
-async def forgot(body: ForgotIn, _=Depends(rate_limit("forgot", 3, 300))):
+async def forgot(body: ForgotIn, request: Request, _=Depends(rate_limit("forgot", 3, 300))):
     user = await db.users.find_one({"email": body.email.lower()})
     if user:
         token = secrets.token_urlsafe(32)
@@ -223,7 +232,7 @@ async def forgot(body: ForgotIn, _=Depends(rate_limit("forgot", 3, 300))):
             "token": token, "user_id": user["id"], "used": False,
             "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
         })
-        asyncio.create_task(send_reset_email(user["email"], token))
+        asyncio.create_task(send_reset_email(user["email"], token, public_base(request)))
     return {"ok": True, "message": "If that email belongs to the owner account, a reset link has been sent."}
 
 
@@ -234,8 +243,10 @@ async def reset_password(body: ResetIn, _=Depends(rate_limit("reset", 10, 300)))
     rec = await db.password_reset_tokens.find_one({"token": body.token, "used": False})
     if not rec or rec["expires_at"].replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
         raise HTTPException(400, "Reset link is invalid or has expired")
-    await db.users.update_one({"id": rec["user_id"]}, {"$set": {"password_hash": hash_password(body.password)}})
+    await db.users.update_one({"id": rec["user_id"]}, {"$set": {"password_hash": hash_password(body.password)}, "$inc": {"token_version": 1}})
     await db.password_reset_tokens.update_one({"token": body.token}, {"$set": {"used": True}})
+    user = await db.users.find_one({"id": rec["user_id"]}, {"email": 1})
+    await db.login_attempts.delete_many({"identifier": {"$regex": f":{re.escape(user['email'])}$"}})
     return {"ok": True}
 
 
@@ -246,20 +257,31 @@ async def change_password(body: ChangePwIn, user=Depends(current_user)):
         raise HTTPException(400, "Current password is incorrect")
     if len(body.new_password) < 8:
         raise HTTPException(400, "New password must be at least 8 characters")
-    await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": hash_password(body.new_password)}})
-    return {"ok": True}
+    await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": hash_password(body.new_password)}, "$inc": {"token_version": 1}})
+    fresh = await db.users.find_one({"id": user["id"]})
+    return {"ok": True, "token": create_token(fresh["id"], fresh["email"], fresh.get("token_version", 0))}
 
 
 # ---------- articles helpers ----------
 TAG_RE = re.compile(r"<[^>]+>")
-ALLOWED_TAGS_STRIP = re.compile(r"<\s*(script|style|iframe(?![^>]*(youtube\.com|youtube-nocookie\.com|player\.vimeo\.com)))[^>]*>.*?<\s*/\s*\1\s*>", re.I | re.S)
-EVENT_ATTR = re.compile(r"\s on\w+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)".replace(" ", ""), re.I)
+VIDEO_HOSTS = ("https://www.youtube-nocookie.com/", "https://www.youtube.com/", "https://player.vimeo.com/")
+ALLOWED_TAGS = {"p", "br", "h2", "h3", "h4", "strong", "b", "em", "i", "u", "s", "a", "ul", "ol", "li", "blockquote", "img",
+                "figure", "figcaption", "hr", "div", "iframe", "code", "pre", "span"}
+ALLOWED_ATTRS = {"a": {"href", "target", "title"}, "img": {"src", "alt", "title", "width", "height"},
+                 "div": {"data-youtube-video"}, "iframe": {"src", "width", "height", "allowfullscreen", "frameborder", "allow"}}
+
+
+def _attr_filter(tag, attr, value):
+    if tag == "iframe" and attr == "src" and not value.startswith(VIDEO_HOSTS):
+        return None
+    if tag == "img" and attr == "src" and not (value.startswith("https://") or value.startswith("/api/media/")):
+        return None
+    return value
 
 
 def sanitize_html(h: str) -> str:
-    h = ALLOWED_TAGS_STRIP.sub("", h or "")
-    h = EVENT_ATTR.sub("", h)
-    return re.sub(r"javascript:", "", h, flags=re.I)
+    return nh3.clean(h or "", tags=ALLOWED_TAGS, attributes=ALLOWED_ATTRS, url_schemes={"http", "https", "mailto", "tel"},
+                     attribute_filter=_attr_filter, link_rel="noopener noreferrer")
 
 
 def html_to_text(h: str) -> str:
@@ -381,7 +403,7 @@ async def get_article(slug: str, response: Response):
 def build_search_filter(q, category, author, year, date_from, date_to, use_text=True):
     f = public_filter()
     if q and use_text:
-        f["$text"] = {"$search": q}
+        f["$text"] = {"$search": " ".join(f'"{w}"' for w in q.replace('"', " ").split())}
     elif q:
         rx = {"$regex": re.escape(q), "$options": "i"}
         f["$or"] = [{"title": rx}, {"subtitle": rx}, {"content_text": rx}, {"author_name": rx}, {"tags": rx}]
@@ -457,11 +479,12 @@ async def media_file(key: str):
 
 
 @api.get("/sitemap.xml")
-async def sitemap():
-    urls = [f"{FRONTEND_URL}/", f"{FRONTEND_URL}/about", f"{FRONTEND_URL}/search"] + [f"{FRONTEND_URL}/category/{c['slug']}" for c in CATEGORIES]
+async def sitemap(request: Request):
+    base = public_base(request)
+    urls = [f"{base}/", f"{base}/about", f"{base}/search"] + [f"{base}/category/{c['slug']}" for c in CATEGORIES]
     body = "".join(f"<url><loc>{u}</loc><changefreq>daily</changefreq></url>" for u in urls)
     async for a in db.articles.find(public_filter(), {"_id": 0, "slug": 1, "updated_at": 1, "title": 1, "published_at": 1}):
-        body += (f"<url><loc>{FRONTEND_URL}/news/{a['slug']}</loc><lastmod>{a['updated_at'][:10]}</lastmod>"
+        body += (f"<url><loc>{base}/news/{a['slug']}</loc><lastmod>{a['updated_at'][:10]}</lastmod>"
                  f"<news:news><news:publication><news:name>Eagle Eye Mining Projects</news:name><news:language>en</news:language></news:publication>"
                  f"<news:publication_date>{a['published_at']}</news:publication_date><news:title>{htmlmod.escape(a['title'])}</news:title></news:news></url>")
     xml = ('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '

@@ -69,7 +69,7 @@ export default function CommitDialog({ open, onClose, article, online, onPublish
         {phase === "done" && (
           <div className="border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900" data-testid="commit-success">
             <p className="font-semibold">{result?.status === "scheduled" ? "Scheduled successfully." : "Successfully published."}</p>
-            <p>It now appears in {catName(result?.category)}, the latest feed, search and the archive.</p>
+            <p>{result?.status === "scheduled" ? `It will appear in ${catName(result?.category)}, the latest feed, search and the archive on ${new Date(result.published_at).toLocaleString()}.` : `It now appears in ${catName(result?.category)}, the latest feed, search and the archive.`}</p>
             {result?.status === "published" && <a href={`${SITE_URL}/news/${result.slug}`} target="_blank" rel="noreferrer" data-testid="commit-view-live" className="mt-2 inline-flex items-center gap-1 font-medium underline">View live article <ExternalLink className="h-3.5 w-3.5" /></a>}
           </div>
         )}
