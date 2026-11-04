@@ -3,8 +3,8 @@ import axios from "axios";
 export const BACKEND = process.env.REACT_APP_BACKEND_URL;
 export const SITE_URL = process.env.REACT_APP_SITE_URL || BACKEND;
 export const LOGO_URL =
-  "https://customer-assets-0z36b82j.emergentagent.net/job_eagle-eye-mining--2kr80lrn/artifacts/afbfb3638f4459af_eagle_eye_logo.png";
-export const LOGO_SRC = `${process.env.PUBLIC_URL || ""}/eagle-eye-logo.png`;
+  "https://customer-assets-0z36b82j.emergentagent.net/job_eagle-eye-mining--2kr80lrn/artifacts/bf8148df943229f2_eagle_eye_bg.png";
+export const LOGO_SRC = `${process.env.PUBLIC_URL || ""}/eagle-eye-logo.webp`;
 
 export const api = axios.create({ baseURL: `${BACKEND}/api`, timeout: 30000 });
 
