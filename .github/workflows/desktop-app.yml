@@ -1,0 +1,57 @@
+# Builds the Editorial Desk desktop installers on GitHub's own Windows and Mac machines.
+# Run it from GitHub: Actions -> "Desktop app installers" -> Run workflow.
+# Or push a tag such as desk-v1.0.1 to also publish the installers as a downloadable GitHub Release.
+# Set the live website address once under Settings -> Secrets and variables -> Actions -> Variables: SITE_URL
+name: Desktop app installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["desk-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: dist:win
+            files: desktop/release/*.exe
+          - os: macos-latest
+            target: dist:mac
+            files: desktop/release/*.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check the live website address is set
+        shell: bash
+        run: |
+          if [ -z "${{ vars.SITE_URL }}" ]; then echo "::error::Add the repository variable SITE_URL (e.g. https://your-domain.co.za)"; exit 1; fi
+      - name: Install website dependencies
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - name: Install desktop tooling
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+      - name: Build installer
+        working-directory: desktop
+        env:
+          API_URL: ${{ vars.SITE_URL }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run ${{ matrix.target }} -- --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: editorial-desk-${{ matrix.os }}
+          path: ${{ matrix.files }}
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/desk-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.files }}

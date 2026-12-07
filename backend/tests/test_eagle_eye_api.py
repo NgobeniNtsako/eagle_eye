@@ -1,4 +1,4 @@
-# Eagle Eye Mining Projects - backend API regression tests (public site, auth, admin CMS, media)
+# Eagle Mining Eye Projects - backend API regression tests (public site, auth, admin CMS, media)
 import os
 import time
 import uuid
@@ -11,10 +11,10 @@ import requests
 
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL").rstrip("/")
 API = f"{BASE_URL}/api"
-OWNER_EMAIL = "ntsakongobeni399@gmail.com"
-OWNER_PW = "EagleEye@2026"
+OWNER_EMAIL = os.environ.get("TEST_OWNER_EMAIL", "ntsakongobeni399@gmail.com")
+OWNER_PW = os.environ.get("TEST_OWNER_PASSWORD", "EagleEye@2026")
 CATS = ["news", "mines", "communities", "illegal-mining", "mineworkers", "government", "investigations", "business", "environment", "opinion"]
-BODY = "<p>" + "TEST_ body text for Eagle Eye regression testing of the publishing pipeline. " * 3 + "</p>"
+BODY = "<p>" + "TEST_ body text for Eagle Mining Eye regression testing of the publishing pipeline. " * 3 + "</p>"
 
 
 def tiny_png():
@@ -67,7 +67,7 @@ class TestPublic:
 
     def test_articles_by_category_and_detail(self):
         d = requests.get(f"{API}/articles", params={"category": "mines"}).json()
-        assert d["total"] > 0 and all(a["category"] == "mines" for a in d["items"])
+        assert d["total"] > 0 and all("mines" in a["categories"] for a in d["items"])
         slug = d["items"][0]["slug"]
         r = requests.get(f"{API}/articles/{slug}")
         assert r.status_code == 200
@@ -91,7 +91,7 @@ class TestPublic:
         assert new[0]["published_at"] >= new[-1]["published_at"]
         assert old[0]["published_at"] <= old[-1]["published_at"]
         d = requests.get(f"{API}/search", params={"category": "government"}).json()
-        assert all(a["category"] == "government" for a in d["items"])
+        assert all("government" in a["categories"] for a in d["items"])
         d2 = requests.get(f"{API}/search", params={"q": "mine", "sort": "relevance"})
         assert d2.status_code == 200
         r = requests.get(f"{API}/search", params={"date_from": "2024-01-01", "date_to": "2024-12-31"}).json()
@@ -122,7 +122,7 @@ class TestPublic:
 
     def test_sitemap(self):
         r = requests.get(f"{API}/sitemap.xml")
-        assert r.status_code == 200 and "<urlset" in r.text
+        assert r.status_code == 200 and "<sitemapindex" in r.text  # index -> pages, articles, Google News
 
 
 # ---------- auth ----------
@@ -240,3 +240,92 @@ class TestAdminArticles:
         created["articles"].append(p["id"])
         h = p["content_html"].lower()
         assert "<script" not in h and "onerror" not in h and "javascript:" not in h
+
+
+# ---------- multi-category & roles ----------
+class TestCategoriesAndRoles:
+    def test_multi_category_publish(self, H, created):
+        p = requests.post(f"{API}/admin/articles/upsert", headers=H, json={
+            "client_id": f"TEST_{uuid.uuid4()}", "action": "publish", "title": f"TEST_ multi {uuid.uuid4().hex[:6]}", "content_html": BODY,
+            "categories": ["illegal-mining", "communities", "illegal-mining"], "featured_image": "https://example.com/x.png"}).json()
+        created["articles"].append(p["id"])
+        assert p["categories"] == ["illegal-mining", "communities"] and p["category"] == "illegal-mining"
+        for cat in ("illegal-mining", "communities"):
+            items = requests.get(f"{API}/articles", params={"category": cat, "limit": 50}).json()["items"]
+            assert any(x["id"] == p["id"] for x in items), cat
+        assert requests.post(f"{API}/admin/articles/upsert", headers=H, json={
+            "client_id": f"TEST_{uuid.uuid4()}", "title": "TEST_ bad", "categories": ["nope"]}).status_code == 422
+
+    def test_editor_cannot_publish(self, H, created):
+        email, pw = f"test_editor_{uuid.uuid4().hex[:8]}@example.com", "EditorPass123"
+        u = requests.post(f"{API}/admin/users", headers=H, json={"name": "TEST_ editor", "email": email, "password": pw, "role": "editor"})
+        assert u.status_code == 200 and u.json()["role"] == "editor" and "password_hash" not in u.json()
+        uid = u.json()["id"]
+        try:
+            login = requests.post(f"{API}/auth/login", json={"email": email, "password": pw}).json()
+            assert login["user"]["can_publish"] is False
+            E = {"Authorization": f"Bearer {login['token']}"}
+            payload = {"client_id": f"TEST_{uuid.uuid4()}", "title": "TEST_ editor draft", "content_html": BODY,
+                       "categories": ["news"], "featured_image": "https://example.com/x.png"}
+            d = requests.post(f"{API}/admin/articles/upsert", headers=E, json={**payload, "action": "draft"})
+            assert d.status_code == 200 and d.json()["status"] == "draft"
+            created["articles"].append(d.json()["id"])
+            assert requests.post(f"{API}/admin/articles/upsert", headers=E, json={**payload, "action": "publish"}).status_code == 403
+            assert requests.post(f"{API}/admin/articles/{d.json()['id']}/publish", headers=E).status_code == 403
+            assert requests.get(f"{API}/admin/users", headers=E).status_code == 403
+            # admin publishes; editor can then no longer change or take down the live article
+            assert requests.post(f"{API}/admin/articles/{d.json()['id']}/publish", headers=H).json()["status"] == "published"
+            assert requests.post(f"{API}/admin/articles/upsert", headers=E, json={**payload, "id": d.json()["id"], "action": "draft"}).status_code == 403
+            assert requests.post(f"{API}/admin/articles/{d.json()['id']}/unpublish", headers=E).status_code == 403
+            assert requests.post(f"{API}/admin/articles/{d.json()['id']}/delete", headers=E).status_code == 403
+            # promoting to admin grants publishing
+            assert requests.patch(f"{API}/admin/users/{uid}", headers=H, json={"role": "admin"}).json()["role"] == "admin"
+            assert requests.get(f"{API}/auth/me", headers=E).json()["can_publish"] is True
+        finally:
+            assert requests.delete(f"{API}/admin/users/{uid}", headers=H).status_code == 200
+
+
+# ---------- public team profiles ----------
+class TestTeamProfiles:
+    def test_seeded_and_crud(self, H):
+        team = requests.get(f"{API}/team").json()
+        assert any(m["name"] == "Lucky Mhlongo" for m in team)
+        m = requests.post(f"{API}/admin/team", headers=H, json={"name": "TEST_ member", "title": "Reporter", "photo": "https://example.com/p.jpg",
+                                                                "email": "test@example.com", "education": ["BA", " ", "MA"]})
+        assert m.status_code == 200 and m.json()["education"] == ["BA", "MA"]
+        mid = m.json()["id"]
+        try:
+            assert requests.get(f"{API}/team").json()[-1]["id"] == mid
+            u = requests.put(f"{API}/admin/team/{mid}", headers=H, json={**m.json(), "title": "Senior Reporter"}).json()
+            assert u["title"] == "Senior Reporter"
+            ids = [x["id"] for x in requests.get(f"{API}/admin/team", headers=H).json()]
+            ids.remove(mid)
+            assert requests.post(f"{API}/admin/team/reorder", headers=H, json={"ids": [mid, *ids]}).json()[0]["id"] == mid
+            assert requests.post(f"{API}/admin/team/reorder", headers=H, json={"ids": ids + [mid]}).status_code == 200
+            assert requests.post(f"{API}/admin/team", headers=H, json={"name": "TEST_ bad", "photo": "javascript:alert(1)"}).status_code == 422
+            assert requests.post(f"{API}/admin/team", json={"name": "TEST_ anon"}).status_code == 401
+        finally:
+            assert requests.delete(f"{API}/admin/team/{mid}", headers=H).status_code == 200
+
+
+# ---------- SEO & discoverability ----------
+class TestSeo:
+    def test_machine_readable_files(self):
+        r = requests.get(f"{BASE_URL}/robots.txt")
+        assert r.status_code == 200 and "Disallow: /desk" in r.text and "Sitemap: http" in r.text
+        for p in ("/sitemap.xml", "/api/sitemap.xml", "/sitemap-pages.xml", "/sitemap-articles.xml", "/news-sitemap.xml"):
+            r = requests.get(f"{BASE_URL}{p}")
+            assert r.status_code == 200 and r.text.startswith("<?xml"), p
+        assert "<rss" in requests.get(f"{BASE_URL}/feed.xml").text
+        assert requests.get(f"{BASE_URL}/llms.txt").text.startswith("# Eagle Mining Eye Projects")
+
+    def test_server_rendered_article(self):
+        slug = requests.get(f"{API}/articles", params={"limit": 1}).json()["items"][0]["slug"]
+        r = requests.get(f"{BASE_URL}/news/{slug}", headers={"User-Agent": "GPTBot"})
+        if "text/html" not in r.headers.get("content-type", ""):
+            pytest.skip("frontend build not served by this backend")
+        assert r.status_code == 200
+        for needle in ('property="og:type" content="article"', 'rel="canonical"', '"@type":"NewsArticle"', '"@type":"BreadcrumbList"', "<h1>"):
+            assert needle in r.text, needle
+        assert requests.get(f"{BASE_URL}/news/definitely-not-a-real-story").status_code == 404
+        assert 'content="noindex, follow"' in requests.get(f"{BASE_URL}/search").text

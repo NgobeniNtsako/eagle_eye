@@ -7,7 +7,7 @@ function createWindow() {
     height: 900,
     minWidth: 1024,
     minHeight: 700,
-    title: "Eagle Eye Editorial Desk",
+    title: "Eagle Mining Eye Editorial Desk",
     backgroundColor: "#0d0f11",
     icon: path.join(__dirname, "assets", "icon.png"),
     show: false,

@@ -6,6 +6,7 @@ import { fmtBytes, fmtDate } from "@/lib/format";
 import { deskApi } from "./deskApi";
 import { MediaThumb, uploadFiles } from "./MediaPicker";
 import { PageHead } from "./Dashboard";
+import { useConfirm } from "./PromptDialog";
 
 export default function Media() {
   const [items, setItems] = useState(null);
@@ -14,12 +15,13 @@ export default function Media() {
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false);
   const input = useRef();
-  const load = () => deskApi.get("/admin/media", { params: { q, kind: kind || undefined } }).then((r) => setItems(r.data)).catch((e) => { setItems([]); toast.error(errMsg(e)); });
+  const confirm = useConfirm();
+  const load =() => deskApi.get("/admin/media", { params: { q, kind: kind || undefined } }).then((r) => setItems(r.data)).catch((e) => { setItems([]); toast.error(errMsg(e)); });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [q, kind]);
   const upload = async (files) => { if (!files.length) return; setBusy(true); await uploadFiles([...files]); setBusy(false); load(); };
   const del = async (m) => {
-    if (!window.confirm(`Delete ${m.filename} from cloud storage?`)) return;
+    if (!(await confirm({ title: `Delete ${m.filename}?`, message: "It will be removed from cloud storage permanently.", confirmLabel: "Delete", danger: true }))) return;
     try { await deskApi.delete(`/admin/media/${m.id}`); toast.success("Deleted"); load(); } catch (e) { toast.error(errMsg(e)); }
   };
   const total = (items || []).reduce((s, m) => s + m.size, 0);

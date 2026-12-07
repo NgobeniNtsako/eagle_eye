@@ -1,15 +1,16 @@
 {
   "name": "eagle-eye-editorial-desk",
-  "productName": "Eagle Eye Editorial Desk",
+  "productName": "Eagle Mining Eye Editorial Desk",
   "version": "1.0.0",
-  "description": "Private desktop publishing tool for Eagle Eye Mining Projects",
-  "author": "Eagle Eye Mining Projects",
+  "description": "Private desktop publishing tool for Eagle Mining Eye Projects",
+  "author": "Eagle Mining Eye Projects",
   "main": "main.js",
   "scripts": {
     "build:renderer": "node scripts/build-renderer.js",
     "start": "electron .",
-    "dist:win": "yarn build:renderer && electron-builder --win nsis",
-    "dist:dir": "yarn build:renderer && electron-builder --dir"
+    "dist:win": "npm run build:renderer && electron-builder --win nsis",
+    "dist:mac": "npm run build:renderer && electron-builder --mac dmg",
+    "dist:dir": "npm run build:renderer && electron-builder --dir"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -17,15 +18,46 @@
   },
   "build": {
     "appId": "za.co.eagleeyemining.desk",
-    "productName": "Eagle Eye Editorial Desk",
-    "directories": { "output": "release" },
-    "files": ["main.js", "preload.js", "renderer/**/*", "assets/**/*"],
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "assets/icon.png" },
+    "productName": "Eagle Mining Eye Editorial Desk",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "assets/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png"
+    },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Eagle Eye Editorial Desk"
+      "shortcutName": "Eagle Mining Eye Editorial Desk",
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "category": "public.app-category.news"
     }
   }
 }

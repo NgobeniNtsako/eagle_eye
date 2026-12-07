@@ -19,6 +19,7 @@ import Articles from "@/desk/Articles";
 import Editor from "@/desk/Editor";
 import Media from "@/desk/Media";
 import { Settings, Subscribers } from "@/desk/Misc";
+import Users from "@/desk/Users";
 
 // Electron loads the build from file://, so it uses hash routing and opens straight into the desk.
 const IS_DESKTOP = window.location.protocol === "file:";
@@ -27,7 +28,7 @@ const Router = IS_DESKTOP ? HashRouter : BrowserRouter;
 const Intro = () => {
   const [show, setShow] = useState(!sessionStorage.getItem("ee_intro"));
   useEffect(() => { if (show) { const t = setTimeout(() => { setShow(false); sessionStorage.setItem("ee_intro", "1"); }, 1300); return () => clearTimeout(t); } }, [show]);
-  return show ? <BrandLoader full label="Eagle Eye Mining Projects" /> : null;
+  return show ? <BrandLoader full label="Eagle Mining Eye Projects" /> : null;
 };
 
 function App() {
@@ -56,6 +57,7 @@ function App() {
               <Route path="media" element={<Media />} />
               <Route path="subscribers" element={<Subscribers />} />
               <Route path="settings" element={<Settings />} />
+              <Route path="users" element={<Users />} />
             </Route>
           </Routes>
         </AuthProvider>

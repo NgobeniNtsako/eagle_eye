@@ -5,7 +5,7 @@ import { Search, SlidersHorizontal, X } from "lucide-react";
 import { api, mediaUrl } from "@/lib/api";
 import { CATEGORIES, catName } from "@/lib/categories";
 import { fmtDate } from "@/lib/format";
-import { useSeo } from "@/lib/useSeo";
+import { ROBOTS_NOINDEX, useSeo } from "@/lib/useSeo";
 import { RowCard } from "@/components/site/ArticleCard";
 import { BrandLoader } from "@/components/site/BrandLoader";
 
@@ -27,7 +27,7 @@ export default function SearchPage() {
   const [meta, setMeta] = useState({ years: [], authors: [] });
   const timer = useRef();
   const skipSug = useRef(false);
-  useSeo({ title: p.q ? `Search: ${p.q}` : "Search the archive", description: "Search every story ever published by Eagle Eye Mining Projects." });
+  useSeo({ title: p.q ? `Search: ${p.q}` : "Search the archive", description: "Search every story ever published by Eagle Mining Eye Projects.", robots: ROBOTS_NOINDEX }); // search result pages should not be indexed
 
   useEffect(() => {
     setRes(null);

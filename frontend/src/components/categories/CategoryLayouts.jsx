@@ -1,14 +1,15 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Radio, ShieldAlert, FileText, HardHat, Leaf, TrendingUp, Quote, Users, Pickaxe, Search as SearchIcon } from "lucide-react";
-import { mediaUrl } from "@/lib/api";
+import { api, mediaUrl } from "@/lib/api";
 import { fmtDate, fmtAgo, initials } from "@/lib/format";
 import { Reveal } from "@/components/site/Reveal";
 import { LogoMark } from "@/components/site/Logo";
-import { Img, Meta, SampleTag, StandardCard, RowCard, OpinionCard, href } from "@/components/site/ArticleCard";
+import { Img, Meta, StandardCard, RowCard, OpinionCard, href } from "@/components/site/ArticleCard";
 
 const Signature = ({ light }) => (
   <div className={`flex items-center gap-3 font-mono text-[0.6rem] uppercase tracking-[0.3em] ${light ? "text-[#A8B0BA]" : "text-[#8A847A]"}`}>
-    <LogoMark className="h-7 w-10" /> Eagle Eye Mining Projects
+    <LogoMark className="h-7 w-10" /> Eagle Mining Eye Projects
   </div>
 );
 
@@ -69,7 +70,7 @@ const MinesLayout = ({ cat, items }) => (
             <Link to={href(a)} className="group block p-6" data-testid={`mines-card-${i}`}>
               <div className="mb-4 flex justify-between font-mono text-[0.62rem] uppercase tracking-[0.25em] text-[#8A847A]"><span>Site report #{String(i + 1).padStart(2, "0")}</span><span>{fmtDate(a.published_at)}</span></div>
               <Img a={a} ratio="aspect-[16/9]" />
-              <h3 className="mt-5 font-display text-3xl font-bold leading-tight text-white"><span className="ee-link-underline">{a.title}</span><SampleTag a={a} /></h3>
+              <h3 className="mt-5 font-display text-3xl font-bold leading-tight text-white"><span className="ee-link-underline">{a.title}</span></h3>
               <p className="mt-2 text-sm text-[#A8B0BA]">{a.subtitle}</p>
               <div className="mt-4 flex flex-wrap gap-2">{(a.tags || []).map((t) => <span key={t} className="border border-[#2E3440] px-2 py-0.5 font-mono text-[0.6rem] uppercase tracking-widest text-[#F2B705]">{t}</span>)}</div>
             </Link>
@@ -165,7 +166,7 @@ const GovLayout = ({ cat, items }) => (
         {items.map((a, i) => (
           <Reveal key={a.id}><Link to={href(a)} className="group grid gap-2 border-b border-[#E3E8EF] px-6 py-6 transition-colors hover:bg-[#F6F8FB] md:grid-cols-[120px_1fr_160px_140px] md:items-center" data-testid={`gov-card-${i}`}>
             <span className="font-mono text-xs text-[#2B6CB0]">EE/REG/{fmtDate(a.published_at, "yy")}/{String(i + 1).padStart(3, "0")}</span>
-            <div><h3 className="font-display text-2xl font-bold text-[#16233A]"><span className="ee-link-underline">{a.title}</span><SampleTag a={a} /></h3><p className="mt-1 text-sm text-[#4A5568]">{a.subtitle}</p></div>
+            <div><h3 className="font-display text-2xl font-bold text-[#16233A]"><span className="ee-link-underline">{a.title}</span></h3><p className="mt-1 text-sm text-[#4A5568]">{a.subtitle}</p></div>
             <span className="text-sm text-[#4A5568]">{a.author_name}</span>
             <span className="font-mono text-xs text-[#4A5568] md:text-right">{fmtDate(a.published_at)}</span>
           </Link></Reveal>
@@ -195,19 +196,48 @@ const InvestigationsLayout = ({ cat, items }) => (
 );
 
 /* BUSINESS — clean financial desk */
-const TICKS = [["Gold", "R1.41m/kg", "+1.2%"], ["Platinum", "R18 950/oz", "-0.4%"], ["Palladium", "R17 210/oz", "-1.1%"], ["Coal (RB1)", "$104/t", "+0.6%"], ["Iron ore", "$98/t", "+0.3%"], ["USD/ZAR", "18.12", "-0.2%"]];
+const MARKET_POLL_MS = 5 * 60 * 1000;
+const STALE_AFTER_MS = 60 * 60 * 1000;
+const fmtPrice = ({ unit, value }) => {
+  if (unit === "R/kg") return `R${(value / 1e6).toFixed(2)}m/kg`;
+  if (unit === "R/oz") return `R${Math.round(value).toLocaleString("en-ZA")}/oz`;
+  return value.toFixed(2);
+};
+const fmtChange = (c) => (c > 0 ? `+${c.toFixed(2)}%` : `${c.toFixed(2)}%`);
+const changeColor = (c) => (c > 0 ? "text-emerald-600" : c < 0 ? "text-red-600" : "text-[#6B7280]");
+
+const MarketBar = () => {
+  const [market, setMarket] = useState(null);
+  useEffect(() => {
+    const load = () => api.get("/markets").then((r) => setMarket(r.data)).catch(() => {});
+    load();
+    const t = setInterval(load, MARKET_POLL_MS);
+    return () => clearInterval(t);
+  }, []);
+  if (!market?.items?.length) return null;
+  const updated = new Date(market.updated_at);
+  const stale = Date.now() - updated.getTime() > STALE_AFTER_MS;
+  const time = updated.toLocaleString("en-ZA", { timeZone: "Africa/Johannesburg", hour: "2-digit", minute: "2-digit", day: stale ? "numeric" : undefined, month: stale ? "short" : undefined });
+  return (
+    <div className="border-b border-[#E5E7EB] bg-[#F8FAF9]" data-testid="business-ticker">
+      <div className="mx-auto flex max-w-[1400px] gap-8 overflow-x-auto px-5 py-4 no-scrollbar lg:px-10">
+        {market.items.map((m) => (
+          <div key={m.symbol} className="shrink-0"><p className="font-mono text-[0.6rem] uppercase tracking-widest text-[#6B7280]">{m.name}</p>
+            <p className="font-mono text-sm font-medium text-[#0F2E2C]">{fmtPrice(m)}{" "}
+              {m.change_pct != null && <span className={changeColor(m.change_pct)}>{fmtChange(m.change_pct)}</span>}</p></div>
+        ))}
+        <span className="shrink-0 self-center font-mono text-[0.6rem] uppercase tracking-widest text-[#9CA3AF]">
+          {stale ? "Delayed" : "Live"} · updated {time} SAST · spot prices via gold-api.com
+        </span>
+      </div>
+    </div>
+  );
+};
+
 const BusinessLayout = ({ cat, items }) => (
   <div className="bg-white">
     <Hero cat={cat} bg="bg-[#0F2E2C]" sub="text-[#9FD8CF]" icon={TrendingUp} />
-    <div className="border-b border-[#E5E7EB] bg-[#F8FAF9]" data-testid="business-ticker">
-      <div className="mx-auto flex max-w-[1400px] gap-8 overflow-x-auto px-5 py-4 no-scrollbar lg:px-10">
-        {TICKS.map(([n, v, c]) => (
-          <div key={n} className="shrink-0"><p className="font-mono text-[0.6rem] uppercase tracking-widest text-[#6B7280]">{n}</p>
-            <p className="font-mono text-sm font-medium text-[#0F2E2C]">{v} <span className={c.startsWith("+") ? "text-emerald-600" : "text-red-600"}>{c}</span></p></div>
-        ))}
-        <span className="shrink-0 self-center font-mono text-[0.6rem] uppercase tracking-widest text-[#9CA3AF]">Indicative sample figures</span>
-      </div>
-    </div>
+    <MarketBar />
     <Wrap>
       <div className="grid gap-12 lg:grid-cols-3">
         {items.map((a, i) => (

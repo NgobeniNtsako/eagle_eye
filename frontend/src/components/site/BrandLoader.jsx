@@ -8,7 +8,7 @@ export const BrandLoader = ({ full = false, label = "Loading" }) => (
       animate={{ opacity: [0.55, 1, 0.55], scale: [0.98, 1, 0.98] }}
       transition={{ duration: 1.8, repeat: Infinity, ease: "easeInOut" }}
     >
-      <img src={LOGO_SRC} alt="Eagle Eye Mining Projects" className="h-full w-full object-contain" />
+      <img src={LOGO_SRC} alt="Eagle Mining Eye Projects" className="h-full w-full object-contain" />
     </motion.div>
     <div className="h-[2px] w-40 overflow-hidden bg-[#2E3440]">
       <motion.div className="h-full w-1/3 bg-[#F2B705]" animate={{ x: ["-100%", "300%"] }} transition={{ duration: 1.3, repeat: Infinity, ease: "easeInOut" }} />

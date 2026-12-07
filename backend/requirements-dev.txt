@@ -1,0 +1,4 @@
+# Extra packages for running the API tests (tests/test_eagle_eye_api.py).
+-r requirements.txt
+pytest
+requests==2.34.2

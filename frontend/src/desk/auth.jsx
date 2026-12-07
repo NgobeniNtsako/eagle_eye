@@ -10,7 +10,7 @@ export function AuthProvider({ children }) {
     const t = localStorage.getItem(TOKEN_KEY);
     if (!t) return setUser(false);
     deskApi.get("/auth/me").then((r) => setUser(r.data)).catch((e) => {
-      // Offline: trust the cached session so the owner can keep drafting locally.
+      // Offline: trust the cached session so the user can keep drafting locally.
       if (isNetworkError(e)) setUser(JSON.parse(localStorage.getItem(USER_KEY) || "false"));
       else setUser(false);
     });
@@ -32,3 +32,7 @@ export function AuthProvider({ children }) {
 }
 
 export const useAuth = () => useContext(Ctx);
+
+/** Owners and admins can publish; editors can only save drafts. */
+export const canPublish = (u) => !!u && (u.can_publish ?? ["owner", "admin"].includes(u.role));
+export const roleLabel = (r) => ({ owner: "Owner · admin", admin: "Admin", editor: "Editor" }[r] || r);

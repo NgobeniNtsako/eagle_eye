@@ -87,3 +87,14 @@ frontend/node_modules/.cache/default-development/3.pack
 desktop/node_modules/electron/dist/electron
 frontend/node_modules/.cache/default-development/0.pack
 frontend/node_modules/.cache/default-development/1.pack
+
+# Secrets: never commit these (set them in the hosting dashboard instead)
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Desktop app build output
+desktop/renderer/
+desktop/release/
+desktop/node_modules/

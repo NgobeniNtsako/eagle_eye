@@ -1,5 +1,8 @@
+# Eagle Mining Eye Projects: independent South African mining journalism.
+# On the live site the backend serves a fuller robots.txt (with the sitemap address); this copy is a fallback.
+# Search engines and AI assistants are welcome to crawl, index and cite our public articles.
 User-agent: *
 Allow: /
 Disallow: /desk
-
-Sitemap: /api/sitemap.xml
+Disallow: /api/admin/
+Disallow: /api/auth/

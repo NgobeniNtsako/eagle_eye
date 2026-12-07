@@ -10,14 +10,14 @@ export const Newsletter = () => {
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault(); setBusy(true);
-    try { await api.post("/newsletter", { email }); setDone(true); toast.success("You're subscribed to the Eagle Eye briefing."); }
+    try { await api.post("/newsletter", { email }); setDone(true); toast.success("You're subscribed to the Eagle Mining Eye briefing."); }
     catch (err) { toast.error(errMsg(err)); } finally { setBusy(false); }
   };
   return (
     <section className="relative overflow-hidden bg-[#F2B705]" data-testid="newsletter-section">
       <div className="mx-auto grid max-w-[1400px] items-center gap-10 px-5 py-20 lg:grid-cols-2 lg:px-10">
         <Reveal>
-          <p className="font-mono text-[0.7rem] uppercase tracking-[0.3em] text-[#121417]/70">The Eagle Eye Briefing</p>
+          <p className="font-mono text-[0.7rem] uppercase tracking-[0.3em] text-[#121417]/70">The Eagle Mining Eye Briefing</p>
           <h2 className="mt-3 font-display text-4xl font-bold leading-[1.05] text-[#121417] sm:text-5xl">Mining news that matters, in your inbox.</h2>
           <p className="mt-4 max-w-md text-[#121417]/75">Investigations, policy shifts and the stories from mining communities, curated by our newsroom.</p>
         </Reveal>

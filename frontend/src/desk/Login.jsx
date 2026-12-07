@@ -5,6 +5,7 @@ import { Loader2, Lock } from "lucide-react";
 import { errMsg } from "@/lib/api";
 import { LogoMark } from "@/components/site/Logo";
 import { useAuth } from "./auth";
+import { useDeskManifest, useSeo } from "@/lib/useSeo";
 import { deskApi } from "./deskApi";
 
 const Field = ({ label, ...p }) => (
@@ -17,7 +18,7 @@ const Shell = ({ children, title }) => (
     <div className="relative w-full max-w-md">
       <div className="mb-10 flex flex-col items-center text-center">
         <LogoMark className="h-28 w-[170px]" testid="desk-login-logo" />
-        <p className="mt-6 font-display text-3xl font-bold text-white">Eagle Eye Editorial Desk</p>
+        <p className="mt-6 font-display text-3xl font-bold text-white">Eagle Mining Eye Editorial Desk</p>
         <p className="mt-1 font-mono text-[0.62rem] uppercase tracking-[0.3em] text-[#F2B705]">{title}</p>
       </div>
       <div className="border border-[#2E3440] bg-[#121417] p-8">{children}</div>
@@ -26,6 +27,8 @@ const Shell = ({ children, title }) => (
 );
 
 export function Login() {
+  useSeo({ title: "Editorial Desk", description: "Private newsroom publishing desk.", robots: "noindex, nofollow" });
+  useDeskManifest();
   const { user, login } = useAuth();
   const nav = useNavigate();
   const [mode, setMode] = useState("login");
@@ -58,6 +61,8 @@ export function Login() {
 }
 
 export function ResetPassword() {
+  useSeo({ title: "Editorial Desk", description: "Private newsroom publishing desk.", robots: "noindex, nofollow" });
+  useDeskManifest();
   const [params] = useSearchParams();
   const nav = useNavigate();
   const [pw, setPw] = useState("");

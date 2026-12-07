@@ -1,0 +1,14 @@
+# Keep secrets, local builds and dependencies out of the server image.
+**/.env
+**/.env.*
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+backend/venv
+frontend/build
+desktop
+tests
+test_reports
+memory
+.git
+.emergent

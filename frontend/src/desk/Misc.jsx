@@ -14,7 +14,7 @@ const download = (name, content, type) => {
 export function Subscribers() {
   const [items, setItems] = useState(null);
   useEffect(() => { deskApi.get("/admin/subscribers").then((r) => setItems(r.data)).catch((e) => toast.error(errMsg(e))); }, []);
-  const csv = () => download("eagle-eye-subscribers.csv", "email,name,subscribed\n" + items.map((s) => `${s.email},${s.name || ""},${s.created_at}`).join("\n"), "text/csv");
+  const csv = () => download("eagle-mining-eye-subscribers.csv", "email,name,subscribed\n" + items.map((s) => `${s.email},${s.name || ""},${s.created_at}`).join("\n"), "text/csv");
   return (
     <div data-testid="desk-subscribers">
       <PageHead kicker="Newsletter" title="Subscribers">{items?.length > 0 && <button onClick={csv} data-testid="subscribers-export" className="flex items-center gap-2 border border-[#121417] px-4 py-2 text-sm"><Download className="h-4 w-4" />Export CSV</button>}</PageHead>
@@ -35,7 +35,7 @@ export function Settings() {
     catch (ex) { toast.error(errMsg(ex)); } finally { setBusy(false); }
   };
   const backup = async () => {
-    try { const r = await deskApi.get("/admin/export"); download(`eagle-eye-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(r.data, null, 2), "application/json"); toast.success("Backup downloaded"); }
+    try { const r = await deskApi.get("/admin/export"); download(`eagle-mining-eye-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(r.data, null, 2), "application/json"); toast.success("Backup downloaded"); }
     catch (ex) { toast.error(errMsg(ex)); }
   };
   return (

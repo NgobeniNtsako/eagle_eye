@@ -7,7 +7,7 @@ import { CATEGORIES } from "@/lib/categories";
 import { fmtDate, fmtAgo } from "@/lib/format";
 import { BrandLoader } from "@/components/site/BrandLoader";
 import { Reveal, SectionHead } from "@/components/site/Reveal";
-import { CatBadge, Meta, OpinionCard, RowCard, StandardCard, Img, SampleTag, href } from "@/components/site/ArticleCard";
+import { CatBadge, Meta, OpinionCard, RowCard, StandardCard, Img, href } from "@/components/site/ArticleCard";
 import { Newsletter } from "@/components/site/Newsletter";
 
 const Hero = ({ lead, side }) => {
@@ -22,7 +22,7 @@ const Hero = ({ lead, side }) => {
           <div className="absolute inset-0 bg-gradient-to-t from-[#0b0c0e] via-[#0b0c0e]/55 to-transparent" />
           <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, delay: 0.2, ease: [0.22, 1, 0.36, 1] }} className="absolute inset-x-0 bottom-0 p-6 sm:p-10">
             <div className="flex items-center gap-3"><CatBadge slug={lead.category} /><span className="font-mono text-[0.65rem] uppercase tracking-[0.25em] text-[#F2B705]">Top story</span></div>
-            <h1 className="mt-5 max-w-3xl font-display text-4xl font-bold leading-[0.98] tracking-tight text-white sm:text-5xl lg:text-6xl">{lead.title}<SampleTag a={lead} /></h1>
+            <h1 className="mt-5 max-w-3xl font-display text-4xl font-bold leading-[0.98] tracking-tight text-white sm:text-5xl lg:text-6xl">{lead.title}</h1>
             <p className="mt-4 max-w-2xl text-base text-[#D6D1C7] sm:text-lg">{lead.subtitle}</p>
             <div className="mt-5"><Meta a={lead} light /></div>
           </motion.div>
@@ -112,7 +112,7 @@ const InvestigationBand = ({ items }) => {
   return (
     <section className="relative overflow-hidden bg-[#0b0c0e] py-24 ee-grain" data-testid="home-investigations">
       <div className="mx-auto max-w-[1400px] px-5 lg:px-10">
-        <p className="font-mono text-[0.7rem] uppercase tracking-[0.35em] text-[#F2B705]">The Eagle Eye Files · Investigations</p>
+        <p className="font-mono text-[0.7rem] uppercase tracking-[0.35em] text-[#F2B705]">The Eagle Mining Eye Files · Investigations</p>
         <Link to={href(main)} className="group mt-8 grid items-end gap-10 lg:grid-cols-[1.3fr_1fr]" data-testid="investigation-main">
           <Img a={main} ratio="aspect-[16/10]" gray />
           <div>
@@ -201,7 +201,7 @@ const OpinionBand = ({ items }) => (
 export default function Home() {
   const [data, setData] = useState(null);
   const [err, setErr] = useState(false);
-  useSeo({ description: "Independent South African digital news covering mining, investigations, communities, mineworkers, business, environment and regulation." });
+  useSeo({ description: "Independent South African mining news: investigations, mines, communities, mineworkers, illegal mining, government regulation, business and the environment." });
   useEffect(() => { api.get("/home").then((r) => setData(r.data)).catch(() => setErr(true)); }, []);
   if (err) return <p className="py-40 text-center" data-testid="home-error">We couldn't load the latest stories. Please refresh.</p>;
   if (!data) return <BrandLoader label="Loading the front page" />;

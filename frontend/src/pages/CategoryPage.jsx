@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import { CAT } from "@/lib/categories";
-import { useSeo } from "@/lib/useSeo";
+import { ROBOTS_INDEX, ROBOTS_NOINDEX, useSeo } from "@/lib/useSeo";
 import { BrandLoader } from "@/components/site/BrandLoader";
 import { LAYOUTS } from "@/components/categories/CategoryLayouts";
 import NotFound from "./NotFound";
@@ -14,7 +14,7 @@ export default function CategoryPage() {
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [busy, setBusy] = useState(false);
-  useSeo({ title: cat?.name, description: cat?.tagline });
+  useSeo({ title: cat?.name, description: cat && `${cat.tagline} ${cat.name} coverage from Eagle Mining Eye Projects, independent South African mining journalism.`, robots: cat ? ROBOTS_INDEX : ROBOTS_NOINDEX });
 
   useEffect(() => {
     if (!cat) return;

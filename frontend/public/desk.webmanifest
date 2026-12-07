@@ -1,0 +1,17 @@
+{
+  "id": "/desk",
+  "name": "Eagle Mining Eye Editorial Desk",
+  "short_name": "Editorial Desk",
+  "description": "Private newsroom desk for writing and publishing Eagle Mining Eye Projects stories.",
+  "lang": "en-ZA",
+  "start_url": "/desk",
+  "scope": "/desk",
+  "display": "standalone",
+  "background_color": "#0d0f11",
+  "theme_color": "#121417",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

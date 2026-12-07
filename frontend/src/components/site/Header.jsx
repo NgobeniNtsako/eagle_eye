@@ -5,6 +5,7 @@ import { Menu, Search, X } from "lucide-react";
 import { CATEGORIES } from "@/lib/categories";
 import { Logo } from "./Logo";
 import { Ticker } from "./Ticker";
+import { SocialLinks } from "./Social";
 
 const SearchOverlay = ({ onClose }) => {
   const [q, setQ] = useState("");
@@ -42,6 +43,7 @@ export const Header = () => {
         <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-6 px-5 py-3 lg:px-10">
           <Logo />
           <div className="flex items-center gap-2">
+            <SocialLinks size="sm" className="mr-2 hidden xl:flex" testid="header-social" />
             <Link to="/about" data-testid="nav-about-link" className="hidden px-3 font-mono text-[0.7rem] uppercase tracking-[0.2em] text-[#A8B0BA] hover:text-white md:block">About</Link>
             <button onClick={() => setSearch(true)} data-testid="nav-search-button" aria-label="Search" className="flex h-10 w-10 items-center justify-center rounded-full border border-[#2E3440] text-white transition-colors hover:border-[#F2B705] hover:text-[#F2B705]"><Search className="h-4 w-4" /></button>
             <button onClick={() => setOpen(!open)} data-testid="nav-menu-toggle" aria-label="Menu" className="flex h-10 w-10 items-center justify-center rounded-full border border-[#2E3440] text-white lg:hidden">{open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}</button>
@@ -61,6 +63,7 @@ export const Header = () => {
                   <Link key={c.short} to={c.slug === "" ? "/" : c.slug === "about" ? "/about" : `/category/${c.slug}`} data-testid={`mobile-nav-${c.slug || "home"}`} className="py-2 font-mono text-xs uppercase tracking-[0.18em] text-[#A8B0BA] hover:text-[#F2B705]">{c.short}</Link>
                 ))}
               </div>
+              <SocialLinks className="border-t border-[#2E3440] px-5 py-4" testid="mobile-social" />
             </motion.nav>
           )}
         </AnimatePresence>

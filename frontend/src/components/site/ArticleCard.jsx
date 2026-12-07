@@ -8,10 +8,6 @@ export const CatBadge = ({ slug, className = "" }) => (
   <span className={`inline-block px-2 py-1 font-mono text-[0.6rem] uppercase tracking-[0.2em] ${CAT[slug]?.badge || ""} ${className}`}>{CAT[slug]?.short || slug}</span>
 );
 
-export const SampleTag = ({ a }) => a?.is_placeholder ? (
-  <span title="Placeholder sample content for development" className="ml-2 inline-block border border-dashed border-current px-1.5 py-0.5 font-mono text-[0.55rem] uppercase tracking-widest opacity-60">Sample</span>
-) : null;
-
 export const Meta = ({ a, light = false }) => (
   <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[0.68rem] uppercase tracking-[0.12em] ${light ? "text-[#A8B0BA]" : "text-[#8A847A]"}`}>
     <span>{a.author_name}</span><span>·</span><span>{fmtDate(a.published_at)}</span><span>·</span>
@@ -34,7 +30,7 @@ export const StandardCard = ({ a, light = false, showCat = true, ratio, testid }
     <div className="mt-4 space-y-2">
       {showCat && <CatBadge slug={a.category} />}
       <h3 className={`font-display text-2xl font-bold leading-[1.1] ${light ? "text-white" : "text-[#121417]"}`}>
-        <span className="ee-link-underline">{a.title}</span><SampleTag a={a} />
+        <span className="ee-link-underline">{a.title}</span>
       </h3>
       <p className={`line-clamp-2 text-sm leading-relaxed ${light ? "text-[#A8B0BA]" : "text-[#5b574f]"}`}>{a.subtitle}</p>
       <Meta a={a} light={light} />

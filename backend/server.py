@@ -22,6 +22,7 @@ from typing import Optional, List
 
 import bcrypt
 import boto3
+import httpx
 import jwt
 import nh3
 from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request, UploadFile, File, Query, Response
@@ -32,6 +33,7 @@ from pymongo import ASCENDING, DESCENDING, TEXT, IndexModel
 from starlette.middleware.cors import CORSMiddleware
 
 from categories import CATEGORIES, CATEGORY_SLUGS, CATEGORY_NAMES
+from seo import Seo
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger("eagle-eye")
@@ -58,6 +60,7 @@ INDEXES = {
         IndexModel([("client_id", ASCENDING)], name="client_id", sparse=True),
         IndexModel([("deleted", ASCENDING), ("status", ASCENDING), ("published_at", DESCENDING)], name="public_feed"),
         IndexModel([("category", ASCENDING), ("published_at", DESCENDING)], name="cat_feed"),
+        IndexModel([("categories", ASCENDING), ("published_at", DESCENDING)], name="cats_feed"),
         IndexModel([("updated_at", DESCENDING)], name="updated"),
         IndexModel([("title", TEXT), ("subtitle", TEXT), ("content_text", TEXT), ("author_name", TEXT), ("tags", TEXT)],
                    name="fulltext", weights={"title": 10, "subtitle": 5, "tags": 5, "author_name": 4, "content_text": 1}),
@@ -68,6 +71,8 @@ INDEXES = {
     "subscribers": [IndexModel([("email", ASCENDING)], name="email", unique=True)],
     "password_reset_tokens": [IndexModel([("expires_at", ASCENDING)], name="ttl", expireAfterSeconds=0)],
     "login_attempts": [IndexModel([("identifier", ASCENDING)], name="identifier")],
+    "team_members": [IndexModel([("id", ASCENDING)], name="id", unique=True), IndexModel([("order", ASCENDING)], name="order")],
+    "market_daily": [IndexModel([("symbol", ASCENDING), ("date", DESCENDING)], name="symbol_date", unique=True)],
 }
 
 
@@ -80,7 +85,7 @@ async def ensure_indexes():
                 logger.error("index %s.%s: %s", col, m.document["name"], exc)
 
 
-app = FastAPI(title="Eagle Eye Mining Projects API")
+app = FastAPI(title="Eagle Mining Eye Projects API")
 api = APIRouter(prefix="/api")
 
 
@@ -133,7 +138,27 @@ async def current_user(request: Request) -> dict:
     user = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "password_hash": 0})
     if not user or user.get("token_version", 0) != payload.get("tv", 0):
         raise HTTPException(401, "User not found")
+    user["can_publish"] = can_publish(user)
     return user
+
+
+# Roles: "owner" (the seeded account) and "admin" can publish; "editor" can only save drafts.
+ROLES = ("admin", "editor")
+PUBLISHER_ROLES = {"owner", "admin"}
+
+
+def can_publish(user: dict) -> bool:
+    return user.get("role") in PUBLISHER_ROLES
+
+
+async def require_admin(user=Depends(current_user)) -> dict:
+    if not can_publish(user):
+        raise HTTPException(403, "Only an admin can do this")
+    return user
+
+
+def is_live(a: dict) -> bool:
+    return a.get("status") in ("published", "scheduled")
 
 
 class LoginIn(BaseModel):
@@ -158,7 +183,7 @@ class ChangePwIn(BaseModel):
 def send_mail_sync(to: str, subject: str, html_body: str, text_body: str):
     msg = EmailMessage()
     msg["Subject"] = subject
-    msg["From"] = f"Eagle Eye Mining Projects <{os.environ['GMAIL_USER']}>"
+    msg["From"] = f"Eagle Mining Eye Projects <{os.environ['GMAIL_USER']}>"
     msg["To"] = to
     msg.set_content(text_body)
     msg.add_alternative(html_body, subtype="html")
@@ -172,14 +197,14 @@ async def send_reset_email(email: str, token: str, base: str):
     link = f"{base}/desk/reset?token={token}"
     html_body = (
         '<table width="100%" style="font-family:Arial,sans-serif;background:#F9F8F5;padding:24px"><tr><td>'
-        '<h2 style="color:#121417">Eagle Eye Editorial Desk</h2>'
-        "<p>A password reset was requested for your owner account. This link expires in 1 hour.</p>"
+        '<h2 style="color:#121417">Eagle Mining Eye Editorial Desk</h2>'
+        "<p>A password reset was requested for your Editorial Desk account. This link expires in 1 hour.</p>"
         f'<p><a href="{htmlmod.escape(link)}" style="background:#F2B705;color:#121417;padding:12px 20px;text-decoration:none;font-weight:bold">Reset password</a></p>'
-        "<p style='color:#777;font-size:12px'>If you didn't request this, ignore this email. Eagle Eye Mining Projects.</p>"
+        "<p style='color:#777;font-size:12px'>If you didn't request this, ignore this email. Eagle Mining Eye Projects.</p>"
         "</td></tr></table>"
     )
     try:
-        await asyncio.to_thread(send_mail_sync, email, "Reset your Eagle Eye Editorial Desk password", html_body, f"Reset your password: {link}")
+        await asyncio.to_thread(send_mail_sync, email, "Reset your Eagle Mining Eye Editorial Desk password", html_body, f"Reset your password: {link}")
         logger.info("Password reset email sent to %s", email)
     except Exception as exc:
         logger.warning("Reset email failed (%s). Reset link: %s", exc, link)
@@ -202,7 +227,7 @@ async def login(body: LoginIn, ip: str = Depends(rate_limit("login", 10, 60))):
         raise HTTPException(401, "Invalid email or password")
     await db.login_attempts.delete_many({"identifier": ident})
     await db.users.update_one({"id": user["id"]}, {"$set": {"last_login": now_iso()}})
-    return {"token": create_token(user["id"], email, user.get("token_version", 0)), "user": {"id": user["id"], "email": email, "name": user["name"], "role": user["role"]}}
+    return {"token": create_token(user["id"], email, user.get("token_version", 0)), "user": {"id": user["id"], "email": email, "name": user["name"], "role": user["role"], "can_publish": can_publish(user)}}
 
 
 @api.get("/auth/me")
@@ -233,7 +258,7 @@ async def forgot(body: ForgotIn, request: Request, _=Depends(rate_limit("forgot"
             "expires_at": datetime.now(timezone.utc) + timedelta(hours=1),
         })
         asyncio.create_task(send_reset_email(user["email"], token, public_base(request)))
-    return {"ok": True, "message": "If that email belongs to the owner account, a reset link has been sent."}
+    return {"ok": True, "message": "If that email belongs to a desk account, a reset link has been sent."}
 
 
 @api.post("/auth/reset-password")
@@ -325,7 +350,8 @@ class ArticleIn(BaseModel):
     featured_image: str = ""
     featured_image_alt: str = ""
     featured_image_caption: str = ""
-    category: str = "news"
+    category: str = "news"  # legacy single category; used when `categories` is empty
+    categories: List[str] = []
     tags: List[str] = []
     author_name: str = "Lucky Mhlongo"
     seo_title: str = ""
@@ -335,14 +361,27 @@ class ArticleIn(BaseModel):
     slug: Optional[str] = None
 
 
+def article_categories(a: dict) -> List[str]:
+    return a.get("categories") or ([a["category"]] if a.get("category") else [])
+
+
+def normalize_categories(cats: List[str], fallback: str) -> List[str]:
+    """Dedupe, keep order (first = main section), fall back to the legacy single category."""
+    out = list(dict.fromkeys(c for c in (cats or [fallback]) if c))
+    if not out or any(c not in CATEGORY_SLUGS for c in out):
+        raise HTTPException(422, "Select at least one valid category")
+    return out
+
+
 def validate_for_publish(a: dict) -> List[str]:
     errs = []
     if len(a.get("title", "").strip()) < 5:
         errs.append("Headline must be at least 5 characters")
     if len(a.get("content_text", "")) < 50:
         errs.append("Article body is too short (min 50 characters)")
-    if a.get("category") not in CATEGORY_SLUGS:
-        errs.append("Select a valid destination category")
+    cats = article_categories(a)
+    if not cats or any(c not in CATEGORY_SLUGS for c in cats):
+        errs.append("Select at least one valid category")
     if not a.get("featured_image"):
         errs.append("A featured image is required")
     if not a.get("author_name", "").strip():
@@ -353,13 +392,19 @@ def validate_for_publish(a: dict) -> List[str]:
 # ---------- public endpoints ----------
 @api.get("/")
 async def root():
-    return {"name": "Eagle Eye Mining Projects API", "status": "ok"}
+    return {"name": "Eagle Mining Eye Projects API", "status": "ok"}
+
+
+@api.api_route("/health", methods=["GET", "HEAD"])
+async def health():
+    """For Render's health check and the uptime monitor that keeps the free instance awake (some monitors send HEAD)."""
+    return {"status": "ok"}
 
 
 @api.get("/categories")
 async def categories():
     counts = {d["_id"]: d["n"] async for d in db.articles.aggregate([
-        {"$match": public_filter()}, {"$group": {"_id": "$category", "n": {"$sum": 1}}}])}
+        {"$match": public_filter()}, {"$unwind": "$categories"}, {"$group": {"_id": "$categories", "n": {"$sum": 1}}}])}
     return [{**c, "count": counts.get(c["slug"], 0)} for c in CATEGORIES]
 
 
@@ -370,7 +415,7 @@ async def home(response: Response):
     featured = await find_cards(public_filter({"featured": True}), 6)
     sections = {}
     for c in CATEGORIES:
-        sections[c["slug"]] = await find_cards(public_filter({"category": c["slug"]}), 5)
+        sections[c["slug"]] = await find_cards(public_filter({"categories": c["slug"]}), 5)
     return {"latest": latest, "featured": featured, "sections": sections}
 
 
@@ -380,7 +425,7 @@ async def list_articles(response: Response, category: Optional[str] = None, feat
     response.headers["Cache-Control"] = "public, max-age=30"
     f = public_filter()
     if category:
-        f["category"] = category
+        f["categories"] = category
     if featured is not None:
         f["featured"] = featured
     total = await db.articles.count_documents(f)
@@ -394,7 +439,7 @@ async def get_article(slug: str, response: Response):
     if not a:
         raise HTTPException(404, "Article not found")
     response.headers["Cache-Control"] = "public, max-age=60"
-    related = await find_cards(public_filter({"category": a["category"], "id": {"$ne": a["id"]}}), 3)
+    related = await find_cards(public_filter({"categories": {"$in": article_categories(a)}, "id": {"$ne": a["id"]}}), 3)
     prev = await db.articles.find(public_filter({"published_at": {"$lt": a["published_at"]}}), {"_id": 0, "slug": 1, "title": 1, "category": 1}).sort("published_at", -1).limit(1).to_list(1)
     nxt = await db.articles.find(public_filter({"published_at": {"$gt": a["published_at"], "$lte": now_iso()}}), {"_id": 0, "slug": 1, "title": 1, "category": 1}).sort("published_at", 1).limit(1).to_list(1)
     return {"article": a, "related": related, "prev": prev[0] if prev else None, "next": nxt[0] if nxt else None}
@@ -408,7 +453,7 @@ def build_search_filter(q, category, author, year, date_from, date_to, use_text=
         rx = {"$regex": re.escape(q), "$options": "i"}
         f["$or"] = [{"title": rx}, {"subtitle": rx}, {"content_text": rx}, {"author_name": rx}, {"tags": rx}]
     if category:
-        f["category"] = category
+        f["categories"] = category
     if author:
         f["author_name"] = {"$regex": f"^{re.escape(author)}$", "$options": "i"}
     rng = {"$lte": now_iso()}
@@ -478,20 +523,6 @@ async def media_file(key: str):
                              headers={"Cache-Control": "public, max-age=31536000, immutable", "Content-Length": str(obj["ContentLength"])})
 
 
-@api.get("/sitemap.xml")
-async def sitemap(request: Request):
-    base = public_base(request)
-    urls = [f"{base}/", f"{base}/about", f"{base}/search"] + [f"{base}/category/{c['slug']}" for c in CATEGORIES]
-    body = "".join(f"<url><loc>{u}</loc><changefreq>daily</changefreq></url>" for u in urls)
-    async for a in db.articles.find(public_filter(), {"_id": 0, "slug": 1, "updated_at": 1, "title": 1, "published_at": 1}):
-        body += (f"<url><loc>{base}/news/{a['slug']}</loc><lastmod>{a['updated_at'][:10]}</lastmod>"
-                 f"<news:news><news:publication><news:name>Eagle Eye Mining Projects</news:name><news:language>en</news:language></news:publication>"
-                 f"<news:publication_date>{a['published_at']}</news:publication_date><news:title>{htmlmod.escape(a['title'])}</news:title></news:news></url>")
-    xml = ('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
-           'xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">' + body + "</urlset>")
-    return Response(xml, media_type="application/xml")
-
-
 # ---------- admin: articles ----------
 admin = APIRouter(prefix="/api/admin", dependencies=[Depends(current_user)])
 
@@ -506,12 +537,14 @@ VIEWS = {
 
 
 async def add_revision(a: dict, action: str):
-    snap = {k: a.get(k) for k in ("title", "subtitle", "content_html", "category", "tags", "author_name", "featured_image", "status", "seo_title", "seo_description")}
+    snap = {k: a.get(k) for k in ("title", "subtitle", "content_html", "category", "categories", "tags", "author_name", "featured_image", "status", "seo_title", "seo_description")}
     await db.revisions.insert_one({"id": str(uuid.uuid4()), "article_id": a["id"], "version": a.get("version", 1), "action": action, "snapshot": snap, "created_at": now_iso()})
 
 
 async def log_history(a: dict, action: str):
     await db.publish_history.insert_one({"id": str(uuid.uuid4()), "article_id": a["id"], "title": a["title"], "action": action, "created_at": now_iso()})
+    if action != "scheduled":  # tell search engines a public URL appeared, changed or disappeared
+        seo.notify_article(a)
 
 
 async def get_admin_article(aid: str) -> dict:
@@ -528,7 +561,7 @@ async def admin_list(view: str = "all", q: str = "", category: Optional[str] = N
         rx = {"$regex": re.escape(q.strip()), "$options": "i"}
         f["$or"] = [{"title": rx}, {"author_name": rx}, {"tags": rx}]
     if category:
-        f["category"] = category
+        f["categories"] = category
     total = await db.articles.count_documents(f)
     items = await db.articles.find(f, {"_id": 0, "content_html": 0, "content_text": 0}).sort("updated_at", -1).skip((page - 1) * limit).limit(limit).to_list(limit)
     counts = {k: await db.articles.count_documents(fn()) for k, fn in VIEWS.items()}
@@ -541,21 +574,25 @@ async def admin_get(aid: str):
 
 
 @admin.post("/articles/upsert")
-async def admin_upsert(body: ArticleIn):
+async def admin_upsert(body: ArticleIn, user=Depends(current_user)):
     """Idempotent create/update keyed by id or client_id; action=draft|publish."""
     existing = None
     if body.id:
         existing = await db.articles.find_one({"id": body.id}, {"_id": 0})
     if not existing and body.client_id:
         existing = await db.articles.find_one({"client_id": body.client_id}, {"_id": 0})
-    if body.category not in CATEGORY_SLUGS:
-        raise HTTPException(422, "Select a valid destination category")
+    if not can_publish(user):
+        if body.action == "publish":
+            raise HTTPException(403, "Only an admin can publish. Save it as a draft and ask an admin to publish it.")
+        if existing and is_live(existing):
+            raise HTTPException(403, "This article is live. Only an admin can change it.")
+    cats = normalize_categories(body.categories, body.category)
     content = sanitize_html(body.content_html)
     text = html_to_text(content)
     data = {
         "title": body.title.strip()[:300], "subtitle": body.subtitle.strip()[:600], "content_html": content, "content_text": text,
         "featured_image": body.featured_image, "featured_image_alt": body.featured_image_alt or body.title,
-        "featured_image_caption": body.featured_image_caption, "category": body.category,
+        "featured_image_caption": body.featured_image_caption, "category": cats[0], "categories": cats,
         "tags": [t.strip()[:40] for t in body.tags if t.strip()][:20], "author_name": body.author_name.strip()[:120],
         "seo_title": body.seo_title[:120], "seo_description": body.seo_description[:300], "featured": body.featured,
         "reading_time": max(1, math.ceil(len(text.split()) / 220)), "updated_at": now_iso(),
@@ -581,7 +618,7 @@ async def admin_upsert(body: ArticleIn):
         status = "scheduled" if pub_at > now_iso() else "published"
     elif body.published_at and status != "draft":
         pub_at = body.published_at
-    data.update({"status": status, "published_at": pub_at, "category_name": CATEGORY_NAMES[body.category]})
+    data.update({"status": status, "published_at": pub_at, "category_name": CATEGORY_NAMES[cats[0]]})
     if existing:
         await db.articles.update_one({"id": aid}, {"$set": data})
     else:
@@ -590,6 +627,8 @@ async def admin_upsert(body: ArticleIn):
     await add_revision(a, body.action)
     if body.action == "publish":
         await log_history(a, "scheduled" if status == "scheduled" else "published")
+    elif status == "published" and a.get("published_at", "") <= now_iso():
+        seo.notify_article(a)  # an edit to an article that is already live
     return a
 
 
@@ -602,7 +641,7 @@ async def set_state(aid: str, update: dict, action: str):
     return a
 
 
-@admin.post("/articles/{aid}/publish")
+@admin.post("/articles/{aid}/publish", dependencies=[Depends(require_admin)])
 async def admin_publish(aid: str):
     a = await db.articles.find_one({"id": aid}, {"_id": 0})
     if not a:
@@ -614,23 +653,33 @@ async def admin_publish(aid: str):
     return await set_state(aid, {"status": "scheduled" if pub > now_iso() else "published", "published_at": pub, "deleted": False}, "republished")
 
 
-@admin.post("/articles/{aid}/unpublish")
+@admin.post("/articles/{aid}/unpublish", dependencies=[Depends(require_admin)])
 async def admin_unpublish(aid: str):
     return await set_state(aid, {"status": "draft"}, "unpublished")
 
 
+async def guard_live(aid: str, user: dict):
+    """Editors may manage drafts, but anything that changes the live site needs an admin."""
+    a = await get_admin_article(aid)
+    if is_live(a) and not can_publish(user):
+        raise HTTPException(403, "This article is live. Only an admin can change it.")
+
+
 @admin.post("/articles/{aid}/archive")
-async def admin_archive(aid: str):
+async def admin_archive(aid: str, user=Depends(current_user)):
+    await guard_live(aid, user)
     return await set_state(aid, {"status": "archived"}, "archived")
 
 
 @admin.post("/articles/{aid}/delete")
-async def admin_soft_delete(aid: str):
+async def admin_soft_delete(aid: str, user=Depends(current_user)):
+    await guard_live(aid, user)
     return await set_state(aid, {"deleted": True, "deleted_at": now_iso()}, "deleted")
 
 
 @admin.post("/articles/{aid}/restore")
-async def admin_restore(aid: str):
+async def admin_restore(aid: str, user=Depends(current_user)):
+    await guard_live(aid, user)  # restoring a published article puts it back on the site
     return await set_state(aid, {"deleted": False, "deleted_at": None}, "restored")
 
 
@@ -652,7 +701,7 @@ async def admin_revisions(aid: str):
 @admin.get("/stats")
 async def admin_stats():
     counts = {k: await db.articles.count_documents(fn()) for k, fn in VIEWS.items()}
-    per_cat = {d["_id"]: d["n"] async for d in db.articles.aggregate([{"$match": {"deleted": False}}, {"$group": {"_id": "$category", "n": {"$sum": 1}}}])}
+    per_cat = {d["_id"]: d["n"] async for d in db.articles.aggregate([{"$match": {"deleted": False}}, {"$unwind": "$categories"}, {"$group": {"_id": "$categories", "n": {"$sum": 1}}}])}
     media_agg = await db.media.aggregate([{"$group": {"_id": "$kind", "n": {"$sum": 1}, "bytes": {"$sum": "$size"}}}]).to_list(10)
     recent_pub = await find_cards(VIEWS["published"](), 6)
     recent_edit = await db.articles.find({"deleted": False}, CARD_PROJ).sort("updated_at", -1).limit(6).to_list(6)
@@ -677,6 +726,157 @@ async def admin_export():
 @admin.get("/subscribers")
 async def admin_subscribers():
     return await db.subscribers.find({}, {"_id": 0}).sort("created_at", -1).to_list(5000)
+
+
+# ---------- admin: users (admins only) ----------
+USER_PROJ = {"_id": 0, "password_hash": 0, "token_version": 0}
+
+
+class UserIn(BaseModel):
+    name: str
+    email: EmailStr
+    password: str
+    role: str = "editor"
+
+
+class UserPatch(BaseModel):
+    name: Optional[str] = None
+    role: Optional[str] = None
+    password: Optional[str] = None
+
+
+def check_role(role: str):
+    if role not in ROLES:
+        raise HTTPException(422, f"Role must be one of: {', '.join(ROLES)}")
+
+
+def check_password(pw: str):
+    if len(pw) < 8:
+        raise HTTPException(400, "Password must be at least 8 characters")
+
+
+@admin.get("/users", dependencies=[Depends(require_admin)])
+async def list_users():
+    return await db.users.find({}, USER_PROJ).sort("created_at", 1).to_list(500)
+
+
+@admin.post("/users", dependencies=[Depends(require_admin)])
+async def create_user(body: UserIn):
+    check_role(body.role)
+    check_password(body.password)
+    if not body.name.strip():
+        raise HTTPException(422, "Name is required")
+    email = body.email.lower()
+    if await db.users.find_one({"email": email}):
+        raise HTTPException(409, "A user with that email already exists")
+    doc = {"id": str(uuid.uuid4()), "email": email, "password_hash": hash_password(body.password), "name": body.name.strip()[:120],
+           "role": body.role, "token_version": 0, "created_at": now_iso()}
+    await db.users.insert_one(doc)
+    return await db.users.find_one({"id": doc["id"]}, USER_PROJ)
+
+
+@admin.patch("/users/{uid}")
+async def update_user(uid: str, body: UserPatch, me_=Depends(require_admin)):
+    target = await db.users.find_one({"id": uid})
+    if not target:
+        raise HTTPException(404, "User not found")
+    upd, inc = {}, {}
+    if body.name is not None:
+        if not body.name.strip():
+            raise HTTPException(422, "Name is required")
+        upd["name"] = body.name.strip()[:120]
+    if body.role is not None and body.role != target["role"]:
+        if target["role"] == "owner":
+            raise HTTPException(400, "The owner account's role cannot be changed")
+        if uid == me_["id"]:
+            raise HTTPException(400, "You cannot change your own role")
+        check_role(body.role)
+        upd["role"] = body.role
+    if body.password:
+        check_password(body.password)
+        upd["password_hash"] = hash_password(body.password)
+        inc["token_version"] = 1  # signs the user out everywhere
+    ops = {k: v for k, v in (("$set", upd), ("$inc", inc)) if v}
+    if ops:
+        await db.users.update_one({"id": uid}, ops)
+    return await db.users.find_one({"id": uid}, USER_PROJ)
+
+
+@admin.delete("/users/{uid}")
+async def delete_user(uid: str, me_=Depends(require_admin)):
+    target = await db.users.find_one({"id": uid})
+    if not target:
+        raise HTTPException(404, "User not found")
+    if target["role"] == "owner":
+        raise HTTPException(400, "The owner account cannot be deleted")
+    if uid == me_["id"]:
+        raise HTTPException(400, "You cannot delete your own account")
+    await db.users.delete_one({"id": uid})
+    return {"ok": True}
+
+
+# ---------- admin: public team profiles (About page) ----------
+class TeamMemberIn(BaseModel):
+    name: str
+    title: str = ""
+    photo: str = ""
+    phone: str = ""
+    email: str = ""
+    education: List[str] = []
+
+
+class ReorderIn(BaseModel):
+    ids: List[str]
+
+
+def clean_member(body: TeamMemberIn) -> dict:
+    if not body.name.strip():
+        raise HTTPException(422, "Name is required")
+    photo = body.photo.strip()
+    if photo and not (photo.startswith("https://") or photo.startswith("/api/media/")):
+        raise HTTPException(422, "Photo must be an uploaded image or an https:// link")
+    email = body.email.strip().lower()[:200]
+    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(422, "Enter a valid email address")
+    return {"name": body.name.strip()[:120], "title": body.title.strip()[:120], "photo": photo[:1000],
+            "phone": body.phone.strip()[:40], "email": email,
+            "education": [e.strip()[:200] for e in body.education if e.strip()][:20], "updated_at": now_iso()}
+
+
+@admin.get("/team", dependencies=[Depends(require_admin)])
+async def admin_team():
+    return await db.team_members.find({}, TEAM_PROJ).sort("order", 1).to_list(100)
+
+
+@admin.post("/team", dependencies=[Depends(require_admin)])
+async def create_member(body: TeamMemberIn):
+    last = await db.team_members.find_one({}, sort=[("order", DESCENDING)])
+    doc = {**clean_member(body), "id": str(uuid.uuid4()), "order": (last["order"] + 1) if last else 0, "created_at": now_iso()}
+    await db.team_members.insert_one(doc)
+    return await db.team_members.find_one({"id": doc["id"]}, TEAM_PROJ)
+
+
+@admin.put("/team/{mid}", dependencies=[Depends(require_admin)])
+async def update_member(mid: str, body: TeamMemberIn):
+    res = await db.team_members.update_one({"id": mid}, {"$set": clean_member(body)})
+    if not res.matched_count:
+        raise HTTPException(404, "Team member not found")
+    return await db.team_members.find_one({"id": mid}, TEAM_PROJ)
+
+
+@admin.post("/team/reorder", dependencies=[Depends(require_admin)])
+async def reorder_team(body: ReorderIn):
+    for i, mid in enumerate(body.ids):
+        await db.team_members.update_one({"id": mid}, {"$set": {"order": i}})
+    return await db.team_members.find({}, TEAM_PROJ).sort("order", 1).to_list(100)
+
+
+@admin.delete("/team/{mid}", dependencies=[Depends(require_admin)])
+async def delete_member(mid: str):
+    res = await db.team_members.delete_one({"id": mid})
+    if not res.deleted_count:
+        raise HTTPException(404, "Team member not found")
+    return {"ok": True}
 
 
 # ---------- admin: media ----------
@@ -733,15 +933,84 @@ async def delete_media(mid: str):
     in_use = await db.articles.count_documents({"deleted": False, "$or": [{"featured_image": m["url"]}, {"content_html": {"$regex": re.escape(m["key"])}}]})
     if in_use:
         raise HTTPException(409, f"This file is used in {in_use} article(s). Remove it from those articles first.")
+    if await db.team_members.count_documents({"photo": m["url"]}):
+        raise HTTPException(409, "This file is a team member's photo. Change their photo on the Team page first.")
     with suppress(Exception):
         await asyncio.to_thread(s3.delete_object, Bucket=R2_BUCKET, Key=m["key"])
     await db.media.delete_one({"id": mid})
     return {"ok": True}
 
 
+# ---------- live market prices ----------
+# Source: gold-api.com (free, no API key). Spot prices are quoted per troy ounce; the ZAR endpoint also
+# returns the live USD/ZAR rate it converted with. Refreshed in the background; readers only hit our DB.
+MARKET_URL = "https://api.gold-api.com/price/{symbol}/ZAR"
+MARKET_REFRESH_SECONDS = 15 * 60
+TROY_OZ_PER_KG = 32.1507466
+SAST = timezone(timedelta(hours=2))
+# symbol -> (display name, unit, multiplier applied to the ZAR-per-ounce price)
+METALS = {"XAU": ("Gold", "R/kg", TROY_OZ_PER_KG), "XPT": ("Platinum", "R/oz", 1.0), "XPD": ("Palladium", "R/oz", 1.0)}
+
+
+async def refresh_market():
+    values, usd_zar = {}, None
+    async with httpx.AsyncClient(timeout=15) as http:
+        for symbol, (_, _, mult) in METALS.items():
+            r = await http.get(MARKET_URL.format(symbol=symbol))
+            r.raise_for_status()
+            j = r.json()
+            values[symbol] = float(j["price"]) * mult
+            usd_zar = usd_zar or float(j["exchangeRate"])
+    values["USDZAR"] = usd_zar
+    labels = {**{s: (n, u) for s, (n, u, _) in METALS.items()}, "USDZAR": ("USD/ZAR", "")}
+    today = datetime.now(SAST).date().isoformat()
+    items = []
+    for symbol, value in values.items():
+        # Keep the latest price for each SA calendar day; the change is measured against the previous day's last price.
+        await db.market_daily.update_one({"symbol": symbol, "date": today}, {"$set": {"close": value}}, upsert=True)
+        prev = await db.market_daily.find_one({"symbol": symbol, "date": {"$lt": today}}, sort=[("date", DESCENDING)])
+        change = round((value / prev["close"] - 1) * 100, 2) if prev and prev.get("close") else None
+        name, unit = labels[symbol]
+        items.append({"symbol": symbol, "name": name, "unit": unit, "value": round(value, 4), "change_pct": change})
+    doc = {"id": "latest", "items": items, "updated_at": now_iso(), "source": "gold-api.com"}
+    await db.market.replace_one({"id": "latest"}, doc, upsert=True)
+    return doc
+
+
+async def market_loop():
+    while True:
+        try:
+            await refresh_market()
+        except Exception as exc:
+            logger.warning("Market price refresh failed: %s", exc)
+        await asyncio.sleep(MARKET_REFRESH_SECONDS)
+
+
+TEAM_PROJ = {"_id": 0}
+
+
+@api.get("/team")
+async def public_team(response: Response):
+    response.headers["Cache-Control"] = "public, max-age=60"
+    return await db.team_members.find({}, TEAM_PROJ).sort("order", 1).to_list(100)
+
+
+@api.get("/markets")
+async def markets():
+    return await db.market.find_one({"id": "latest"}, {"_id": 0}) or {"items": [], "updated_at": None}
+
+
 app.include_router(api)
 app.include_router(admin)
-app.add_middleware(CORSMiddleware, allow_credentials=False, allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
+# SEO files (sitemaps, feed, robots.txt, llms.txt) and, when the React build is present, the server-rendered website.
+# Registered last because it includes the catch-all page route.
+seo = Seo(db, public_filter)
+seo.register(app)
+# The desktop Editorial Desk loads from file://, which browsers report as origin "null" or "file://". Auth uses a
+# bearer token (never cookies), so allowing these origins cannot be abused by other sites.
+DESKTOP_ORIGINS = ["null", "file://"]
+app.add_middleware(CORSMiddleware, allow_credentials=False,
+                   allow_origins=[o.strip() for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o.strip()] + DESKTOP_ORIGINS,
                    allow_methods=["*"], allow_headers=["*"])
 
 
@@ -751,7 +1020,12 @@ async def seed():
         await db.users.insert_one({"id": str(uuid.uuid4()), "email": email, "password_hash": hash_password(os.environ["ADMIN_PASSWORD"]),
                                    "name": "Lucky Mhlongo", "role": "owner", "created_at": now_iso()})
         logger.info("Seeded owner account %s", email)
-    if await db.articles.count_documents({}) == 0:
+    if await db.team_members.count_documents({}) == 0:
+        from seed_data import build_team
+        await db.team_members.insert_many(build_team())
+        logger.info("Seeded team profiles")
+    # Placeholder stories are for development only; never publish them on the live news site.
+    if os.environ.get("SEED_SAMPLE_ARTICLES", "").lower() == "true" and await db.articles.count_documents({}) == 0:
         from seed_data import build_articles
         await db.articles.insert_many(build_articles())
         logger.info("Seeded sample articles")
@@ -761,8 +1035,16 @@ async def seed():
 async def startup():
     await ensure_indexes()
     await seed()
+    # Migrate single-category articles to the multi-category `categories` list.
+    res = await db.articles.update_many({"categories": {"$exists": False}}, [{"$set": {"categories": ["$category"]}}])
+    if res.modified_count:
+        logger.info("Migrated %d article(s) to multi-category", res.modified_count)
+    app.state.market_task = asyncio.create_task(market_loop())
 
 
 @app.on_event("shutdown")
 async def shutdown():
+    task = getattr(app.state, "market_task", None)
+    if task:
+        task.cancel()
     client.close()

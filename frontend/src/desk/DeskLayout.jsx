@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Navigate, Outlet, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { CloudOff, FileText, Globe, Image, LayoutDashboard, LogOut, PenSquare, RefreshCw, Settings, Users, Wifi } from "lucide-react";
+import { CloudOff, FileText, Globe, Image, LayoutDashboard, LogOut, PenSquare, RefreshCw, Settings, ShieldCheck, Users, Wifi } from "lucide-react";
 import { SITE_URL } from "@/lib/api";
 import { LogoMark } from "@/components/site/Logo";
 import { BrandLoader } from "@/components/site/BrandLoader";
-import { useAuth } from "./auth";
+import { canPublish, roleLabel, useAuth } from "./auth";
 import { syncAll, useLocalDrafts, useOnline } from "./offline";
+import { PromptProvider } from "./PromptDialog";
+import { useDeskManifest, useSeo } from "@/lib/useSeo";
 
 const NAV = [
   ["/desk", "Dashboard", LayoutDashboard, true], ["/desk/articles", "Content", FileText], ["/desk/editor/new", "New article", PenSquare],
   ["/desk/media", "Media library", Image], ["/desk/subscribers", "Subscribers", Users], ["/desk/settings", "Settings", Settings],
 ];
+const ADMIN_NAV = [["/desk/users", "Team", ShieldCheck]];
 
 const SyncStatus = ({ online }) => {
   const drafts = useLocalDrafts();
@@ -45,19 +48,22 @@ const SyncStatus = ({ online }) => {
 
 export default function DeskLayout() {
   const { user, logout } = useAuth();
+  useSeo({ title: "Editorial Desk", description: "Private newsroom publishing desk.", robots: "noindex, nofollow" });
+  useDeskManifest();
   const online = useOnline();
   const nav = useNavigate();
   if (user === null) return <BrandLoader full label="Opening the editorial desk" />;
   if (!user) return <Navigate to="/desk/login" replace />;
+  const navItems = canPublish(user) ? [...NAV, ...ADMIN_NAV] : NAV;
   return (
     <div className="flex min-h-screen bg-[#F4F1EA]" data-testid="desk-layout">
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-[#121417] md:flex">
         <div className="flex items-center gap-3 border-b border-[#2E3440] p-5">
           <LogoMark className="h-10 w-[60px]" testid="desk-logo" />
-          <div className="leading-tight"><p className="font-display text-lg font-bold text-white">Editorial Desk</p><p className="font-mono text-[0.55rem] uppercase tracking-[0.25em] text-[#F2B705]">Eagle Eye</p></div>
+          <div className="leading-tight"><p className="font-display text-lg font-bold text-white">Editorial Desk</p><p className="font-mono text-[0.55rem] uppercase tracking-[0.25em] text-[#F2B705]">Eagle Mining Eye</p></div>
         </div>
         <nav className="flex-1 space-y-1 p-3">
-          {NAV.map(([to, label, I, end]) => (
+          {navItems.map(([to, label, I, end]) => (
             <NavLink key={to} to={to} end={end} data-testid={`desk-nav-${label.toLowerCase().replace(/\s/g, "-")}`}
               className={({ isActive }) => `flex items-center gap-3 rounded-sm px-3 py-2.5 text-sm transition-colors ${isActive ? "bg-[#F2B705] font-medium text-[#121417]" : "text-[#A8B0BA] hover:bg-[#1C2026] hover:text-white"}`}>
               <I className="h-4 w-4" />{label}
@@ -67,17 +73,17 @@ export default function DeskLayout() {
         </nav>
         <SyncStatus online={online} />
         <div className="flex items-center justify-between border-t border-[#2E3440] p-4">
-          <div className="min-w-0"><p className="truncate text-sm text-white">{user.name}</p><p className="truncate text-[0.7rem] text-[#8A847A]">{user.email}</p></div>
+          <div className="min-w-0"><p className="truncate text-sm text-white">{user.name}</p><p className="truncate text-[0.7rem] text-[#8A847A]">{user.email}</p><p className="font-mono text-[0.55rem] uppercase tracking-[0.2em] text-[#F2B705]" data-testid="desk-user-role">{roleLabel(user.role)}</p></div>
           <button onClick={async () => { await logout(); nav("/desk/login"); }} data-testid="desk-logout-button" aria-label="Log out" className="text-[#A8B0BA] hover:text-[#F2B705]"><LogOut className="h-4 w-4" /></button>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center justify-between gap-2 bg-[#121417] px-4 py-3 md:hidden">
           <LogoMark className="h-8 w-12" />
-          <div className="flex gap-3 overflow-x-auto no-scrollbar">{NAV.map(([to, label]) => <NavLink key={to} to={to} end className="whitespace-nowrap text-xs text-[#A8B0BA]">{label}</NavLink>)}</div>
+          <div className="flex gap-3 overflow-x-auto no-scrollbar">{navItems.map(([to, label]) => <NavLink key={to} to={to} end className="whitespace-nowrap text-xs text-[#A8B0BA]">{label}</NavLink>)}</div>
         </div>
         {!online && <div className="bg-red-900 px-6 py-2 text-center text-xs text-red-100" data-testid="desk-offline-banner">You are offline. You can keep writing; drafts are saved on this device and will sync when you reconnect.</div>}
-        <main className="flex-1 p-5 lg:p-10"><Outlet context={{ online }} /></main>
+        <main className="flex-1 p-5 lg:p-10"><PromptProvider><Outlet context={{ online }} /></PromptProvider></main>
       </div>
     </div>
   );

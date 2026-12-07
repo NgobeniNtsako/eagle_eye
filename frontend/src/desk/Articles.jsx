@@ -3,13 +3,14 @@ import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { MoreHorizontal, PenSquare, Search, CloudOff } from "lucide-react";
 import { errMsg, SITE_URL } from "@/lib/api";
-import { CATEGORIES } from "@/lib/categories";
+import { CATEGORIES, artCats } from "@/lib/categories";
 import { fmtAgo, fmtDate } from "@/lib/format";
 import { CatBadge } from "@/components/site/ArticleCard";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { deskApi } from "./deskApi";
 import { useLocalDrafts } from "./offline";
+import { canPublish, useAuth } from "./auth";
 import { PageHead } from "./Dashboard";
 
 const VIEWS = [["all", "All"], ["published", "Published"], ["drafts", "Drafts"], ["scheduled", "Scheduled"], ["archived", "Archived"], ["deleted", "Recycle bin"]];
@@ -36,6 +37,9 @@ export default function Articles() {
   const [cat, setCat] = useState("");
   const [data, setData] = useState(null);
   const [confirm, setConfirm] = useState(null);
+  const { user } = useAuth();
+  const pub = canPublish(user);
+  const isLive = (a) => ["published", "scheduled"].includes(a.status);
 
   const load = useCallback(() => {
     deskApi.get("/admin/articles", { params: { view, q, category: cat || undefined, limit: 100 } }).then((r) => setData(r.data)).catch((e) => toast.error(errMsg(e)));
@@ -79,7 +83,7 @@ export default function Articles() {
             {data?.items.map((a) => (
               <tr key={a.id} className="border-t border-[#F3EFE6] hover:bg-[#FAF8F3]" data-testid={`article-row-${a.id}`}>
                 <td className="max-w-[360px] px-4 py-3"><Link to={`/desk/editor/${a.id}`} className="font-medium hover:underline">{a.title || "Untitled"}</Link>{a.featured && <span className="ml-2 font-mono text-[0.55rem] uppercase text-[#C99400]">★ featured</span>}<p className="truncate text-xs text-[#8A847A]">{a.author_name}</p></td>
-                <td className="px-4 py-3"><CatBadge slug={a.category} /></td>
+                <td className="px-4 py-3"><div className="flex max-w-[220px] flex-wrap gap-1">{artCats(a).map((c) => <CatBadge key={c} slug={c} />)}</div></td>
                 <td className="px-4 py-3"><span className={`rounded-full px-2 py-0.5 text-xs ${a.deleted ? "bg-red-100 text-red-800" : STATUS[a.status]}`}>{a.deleted ? "deleted" : a.status}</span></td>
                 <td className="px-4 py-3 text-xs">{fmtDate(a.published_at) || "—"}</td>
                 <td className="px-4 py-3 text-xs text-[#8A847A]">{fmtAgo(a.updated_at)}</td>
@@ -88,12 +92,12 @@ export default function Articles() {
                     <DropdownMenuContent align="end">
                       {!a.deleted && <DropdownMenuItem asChild><Link to={`/desk/editor/${a.id}`} data-testid="action-edit">Edit</Link></DropdownMenuItem>}
                       {!a.deleted && a.status === "published" && <DropdownMenuItem onClick={() => window.open(`${SITE_URL}/news/${a.slug}`, "_blank")} data-testid="action-view">View live</DropdownMenuItem>}
-                      {!a.deleted && ["published", "scheduled"].includes(a.status) && <DropdownMenuItem onClick={() => act(a, "unpublish")} data-testid="action-unpublish">Unpublish</DropdownMenuItem>}
-                      {!a.deleted && ["draft", "archived"].includes(a.status) && <DropdownMenuItem onClick={() => act(a, "publish")} data-testid="action-republish">Publish / Republish</DropdownMenuItem>}
-                      {!a.deleted && a.status !== "archived" && <DropdownMenuItem onClick={() => act(a, "archive")} data-testid="action-archive">Archive</DropdownMenuItem>}
+                      {pub && !a.deleted && isLive(a) && <DropdownMenuItem onClick={() => act(a, "unpublish")} data-testid="action-unpublish">Unpublish</DropdownMenuItem>}
+                      {pub && !a.deleted && ["draft", "archived"].includes(a.status) && <DropdownMenuItem onClick={() => act(a, "publish")} data-testid="action-republish">Publish / Republish</DropdownMenuItem>}
+                      {!a.deleted && a.status !== "archived" && (pub || !isLive(a)) && <DropdownMenuItem onClick={() => act(a, "archive")} data-testid="action-archive">Archive</DropdownMenuItem>}
                       <DropdownMenuSeparator />
-                      {!a.deleted && <DropdownMenuItem className="text-red-700" onClick={() => act(a, "delete")} data-testid="action-delete">Move to recycle bin</DropdownMenuItem>}
-                      {a.deleted && <DropdownMenuItem onClick={() => act(a, "restore")} data-testid="action-restore">Restore</DropdownMenuItem>}
+                      {!a.deleted && (pub || !isLive(a)) && <DropdownMenuItem className="text-red-700" onClick={() => act(a, "delete")} data-testid="action-delete">Move to recycle bin</DropdownMenuItem>}
+                      {a.deleted && (pub || !isLive(a)) && <DropdownMenuItem onClick={() => act(a, "restore")} data-testid="action-restore">Restore</DropdownMenuItem>}
                       {a.deleted && <DropdownMenuItem className="text-red-700" onClick={() => setConfirm(a)} data-testid="action-purge">Delete forever</DropdownMenuItem>}
                     </DropdownMenuContent></DropdownMenu>
                 </td>
