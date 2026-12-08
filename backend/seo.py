@@ -33,7 +33,8 @@ logger = logging.getLogger("eagle-eye.seo")
 # Slim Linux images have a minimal MIME table; make sure site files are served with the right types.
 import mimetypes  # noqa: E402
 for _ext, _type in ((".js", "text/javascript"), (".css", "text/css"), (".webmanifest", "application/manifest+json"),
-                    (".webp", "image/webp"), (".svg", "image/svg+xml"), (".json", "application/json"), (".txt", "text/plain")):
+                    (".webp", "image/webp"), (".svg", "image/svg+xml"), (".json", "application/json"), (".txt", "text/plain"),
+                    (".ico", "image/x-icon")):
     mimetypes.add_type(_type, _ext)
 
 SITE_NAME = "Eagle Mining Eye Projects"
