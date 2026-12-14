@@ -146,6 +146,7 @@ GMAIL_USER, GMAIL_APP_PASSWORD
 # optional
 GOOGLE_SITE_VERIFICATION, BING_SITE_VERIFICATION   # only for the HTML-tag verification method
 INDEXNOW_KEY          # otherwise derived from JWT_SECRET
+GA_MEASUREMENT_ID     # Google Analytics 4 ID (G-XXXXXXXXXX); counts visitors on public pages, never on /desk
 SEED_SAMPLE_ARTICLES=true   # development only: fills an empty database with placeholder stories
 FRONTEND_BUILD_DIR    # set automatically in the Docker image
 ```
@@ -160,7 +161,8 @@ Everything below is already built into the site; these are the one-time account 
 | 3 | [Google Publisher Center](https://publishercenter.google.com) | Add the publication so stories can appear in Google News. |
 | 4 | Social profiles | Put `https://YOUR-DOMAIN` in the bio/website field of Instagram, TikTok and Facebook. The site already links back to them (Organization `sameAs`), which helps Google and AI assistants recognise the brand. |
 | 5 | Google Business Profile (optional) | Lets "Eagle Mining Eye Projects" show on Google Maps/Search with contact details. |
-| 6 | Check | [Rich Results Test](https://search.google.com/test/rich-results) on an article URL should show **Article** and **Breadcrumb**; paste an article link in WhatsApp to see the preview card. |
+| 6 | [Google Analytics](https://analytics.google.com) | Create a GA4 property and a **Web** data stream for `https://www.YOUR-DOMAIN`, copy the Measurement ID (`G-...`) and add it on Render as `GA_MEASUREMENT_ID`. Visitors then appear under **Reports → Realtime**. |
+| 7 | Check | [Rich Results Test](https://search.google.com/test/rich-results) on an article URL should show **Article** and **Breadcrumb**; paste an article link in WhatsApp to see the preview card. |
 
 ### What the site provides automatically
 | URL | Purpose |

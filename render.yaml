@@ -36,3 +36,5 @@ services:
         sync: false
       - key: GMAIL_APP_PASSWORD
         sync: false
+      - key: GA_MEASUREMENT_ID
+        sync: false          # optional: Google Analytics 4 ID, e.g. G-ABC123XYZ9

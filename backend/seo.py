@@ -103,6 +103,11 @@ class Seo:
         self.indexnow_key = re.sub(r"[^a-zA-Z0-9-]", "", secret)[:64]
         self.verify = {"google-site-verification": os.environ.get("GOOGLE_SITE_VERIFICATION", ""),
                        "msvalidate.01": os.environ.get("BING_SITE_VERIFICATION", "")}
+        # Google Analytics 4: set GA_MEASUREMENT_ID (e.g. G-ABC123XYZ9) to start counting visitors. Never on desk pages.
+        ga = os.environ.get("GA_MEASUREMENT_ID", "").strip().upper()
+        self.ga_id = ga if re.fullmatch(r"G-[A-Z0-9]{4,20}", ga) else ""
+        if ga and not self.ga_id:
+            logger.warning("GA_MEASUREMENT_ID %r is not a GA4 measurement ID (G-XXXXXXXXXX); analytics disabled", ga)
         default_build = Path(__file__).parent.parent / "frontend" / "build"
         self.build = Path(os.environ.get("FRONTEND_BUILD_DIR", default_build)).resolve()
         self._tpl: Optional[str] = None
@@ -189,12 +194,24 @@ class Seo:
         head += [f'<meta name="{k}" content="{esc(v)}"/>' for k, v in self.verify.items() if v]
         if ld:
             head.append(f'<script type="application/ld+json" id="ee-jsonld">{ld_json(ld)}</script>')
+        if self.ga_id and not path.startswith("/desk"):
+            head.append(self.analytics_tag())
         out = tpl.replace("</head>", "".join(head) + extra + "</head>", 1)
         if path.startswith("/desk"):
             out = out.replace('href="/manifest.webmanifest"', 'href="/desk.webmanifest"')
         out = out.replace('<div id="root"></div>', f'<div id="root">{self.shell(body)}</div>', 1)
         cache = "no-store" if robots.startswith("noindex, nofollow") else "public, max-age=60"
         return HTMLResponse(out, status_code=status, headers={"Cache-Control": cache})
+
+    def analytics_tag(self) -> str:
+        """Google Analytics 4. Page changes inside the app are counted by GA's built-in history tracking
+        (Enhanced measurement, on by default). Visits to the private desk are never counted."""
+        gid = self.ga_id
+        return (f'<script async src="https://www.googletagmanager.com/gtag/js?id={gid}"></script>'
+                "<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}"
+                "if(location.pathname.indexOf('/desk')===0){window['ga-disable-" + gid + "']=true;}"
+                "gtag('js',new Date());"
+                f"gtag('config','{gid}');</script>")
 
     def shell(self, body: str) -> str:
         """Plain, readable markup shown to crawlers (and for a split second before React loads)."""
